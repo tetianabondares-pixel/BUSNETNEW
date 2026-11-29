@@ -24,6 +24,7 @@ import {
 } from "@/lib/assistantCapabilities";
 import { getKnowledgeStats } from "@/lib/knowledgeCenter";
 import type { KnowledgeStats } from "@/lib/knowledgeCenterModel";
+import { useTouchGestures } from "@/lib/useTouchGestures";
 
 type ProfileSnapshot = {
   knowledgeStats: KnowledgeStats | null;
@@ -277,6 +278,10 @@ export function BusiProfilePeek({
   onOpenChat: () => void;
   style?: CSSProperties;
 }) {
+  const headerTouchRef = useTouchGestures<HTMLElement>({
+    onSwipeDown: onClose,
+    swipeDownStartHeight: 72,
+  });
   const status = profileStatus(busy, lastRequestFailed);
   const knowledgeCount = data.snapshot?.knowledgeStats?.verified ?? null;
   const capabilities = data.snapshot?.capabilities;
@@ -290,7 +295,7 @@ export function BusiProfilePeek({
       aria-label="BUSI — AI-асистент BUSNET"
       style={style}
     >
-      <header className="busi-profile-peek__header">
+      <header className="busi-profile-peek__header" ref={headerTouchRef}>
         <span className="busi-profile-peek__brand">
           <strong>BUSI</strong>
           <small>AI-асистент BUSNET</small>

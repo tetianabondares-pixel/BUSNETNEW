@@ -236,7 +236,8 @@
 .admin-dashboard__mobile-topbar,
 .admin-dashboard__mobile-backdrop,
 .admin-dashboard__mobile-close,
-.admin-dashboard__stats-toggle {
+.admin-dashboard__stats-toggle,
+.admin-dashboard__bottom-nav {
   display: none;
 }
 
@@ -5494,8 +5495,8 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
   .admin-dashboard__mobile-hamburger {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 10px;
     border: 1px solid #dfe7f1;
     background: #fff;
@@ -5566,8 +5567,8 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
   .admin-dashboard__mobile-sync {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     border-radius: 10px;
     border: 1px solid rgba(56, 189, 248, 0.4);
     background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
@@ -5660,8 +5661,8 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
   .admin-dashboard__mobile-close {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 9px;
     border: 1px solid #dfe7f1;
     background: transparent;
@@ -5693,6 +5694,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     justify-content: flex-start;
     gap: 0.75rem;
     width: 100%;
+    min-height: 44px;
     padding: 0.65rem 0.85rem;
     border-radius: 10px;
     font-size: 0.9rem;
@@ -5830,14 +5832,159 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
   .admin-dashboard__settings { grid-template-columns: 1fr; }
   .admin-dashboard__robot-settings,
   .admin-dashboard__robot-options { grid-template-columns: 1fr; }
-  .busnet-hub__panel {
-    position: fixed;
-    inset: auto 8px 8px 8px !important;
-    width: auto;
-    max-width: none;
-    max-height: calc(100vh - 76px);
-    border-radius: 20px;
+
+  /* 6. BUSI Mobile Bottom Sheets & floating avatar */
+  .admin-dashboard.is-mobile-open .busnet-ai-robot,
+  .admin-dashboard.is-mobile-open .busi-profile-peek,
+  .admin-dashboard.is-mobile-open .busnet-hub__panel {
+    display: none !important;
   }
+
+  .busnet-ai-robot {
+    position: fixed !important;
+    bottom: auto !important;
+    right: auto !important;
+    width: 48px;
+    height: 48px;
+    z-index: 75;
+  }
+
+  .busnet-ai-robot__button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .busi-profile-peek {
+    position: fixed !important;
+    inset: auto 10px calc(72px + env(safe-area-inset-bottom)) 10px !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: min(520px, calc(82vh)) !important;
+    margin: 0 !important;
+    border-radius: 20px !important;
+    z-index: 92 !important;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(56, 189, 248, 0.15) !important;
+    overflow-y: auto !important;
+    border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    background: rgba(11, 20, 34, 0.98) !important;
+    animation: busnet-hub-open 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  .busnet-hub__panel,
+  .busnet-hub__panel.is-expanded {
+    position: fixed !important;
+    inset: auto 8px calc(72px + env(safe-area-inset-bottom)) 8px !important;
+    width: auto !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: min(600px, calc(85vh)) !important;
+    margin: 0 !important;
+    border-radius: 20px !important;
+    z-index: 92 !important;
+    box-shadow: 0 -10px 44px rgba(0, 0, 0, 0.6) !important;
+    overflow-y: auto !important;
+    border: 1px solid rgba(56, 189, 248, 0.35) !important;
+    background: rgba(11, 20, 34, 0.98) !important;
+  }
+
+  /* 7. Bottom Navigation Bar */
+  .admin-dashboard__bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 85;
+    height: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid #dfe7f1;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06);
+  }
+
+  html[data-theme="dark"] .admin-dashboard__bottom-nav {
+    background: rgba(8, 14, 25, 0.96);
+    border-top-color: rgba(56, 189, 248, 0.2);
+    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.55);
+  }
+
+  .admin-dashboard__bottom-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    min-height: 44px;
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 180ms ease, transform 150ms ease;
+    padding: 4px 0;
+    position: relative;
+  }
+
+  html[data-theme="dark"] .admin-dashboard__bottom-nav-item {
+    color: #8b9eb7;
+  }
+
+  .admin-dashboard__bottom-nav-item.is-active {
+    color: #087dff;
+    font-weight: 700;
+  }
+
+  html[data-theme="dark"] .admin-dashboard__bottom-nav-item.is-active {
+    color: #38bdf8;
+    text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+  }
+
+  .admin-dashboard__bottom-nav-item:active {
+    transform: scale(0.95);
+  }
+
+  .admin-dashboard__bottom-nav-icon-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .admin-dashboard__bottom-nav-badge {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #f43f5e;
+    box-shadow: 0 0 6px #f43f5e;
+  }
+
+  .admin-dashboard__bottom-nav-busi-circle {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2) 0%, rgba(37, 99, 235, 0.3) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+    margin-bottom: 1px;
+    transition: all 180ms ease;
+  }
+
+  .admin-dashboard__bottom-nav-item--busi.is-active .admin-dashboard__bottom-nav-busi-circle {
+    border-color: #38bdf8;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.7);
+    transform: scale(1.08);
+  }
+
   .admin-dashboard__booking-modal-grid { grid-template-columns: 1fr; }
   .admin-dashboard__contact-actions,
   .admin-dashboard__modal-actions { flex-direction: column; }

@@ -7,6 +7,7 @@ import {
   AlertOctagon,
   Bell,
   BookOpen,
+  Bot,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
@@ -69,6 +70,7 @@ import { AssistantCapabilitiesPanel } from "@/pages/admin/AssistantCapabilitiesP
 import { AdminOverviewCharts } from "@/pages/admin/AdminOverviewCharts";
 import { BusiProfilePanel, BusiProfilePeek, useBusiProfileData } from "@/pages/admin/BusiProfile";
 import { KnowledgeCenterPanel } from "@/pages/admin/KnowledgeCenterPanel";
+import { useTouchGestures } from "@/lib/useTouchGestures";
 import "./AdminDashboardPage.css";
 
 type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "audit" | "settings";
@@ -328,6 +330,17 @@ type AgentMessageResult =
 
 type RobotPanelMode = "profile" | "quick-actions" | "chat" | "workspace";
 type AgentWorkspaceTab = "tasks" | "reports" | "activity" | "capabilities" | "knowledge";
+
+function getRobotPositionBounds(width: number, height: number) {
+  const mobile = width <= 680;
+  const size = mobile ? 48 : 88;
+  return {
+    size,
+    maxX: Math.max(16, width - size - 16),
+    maxY: Math.max(16, height - size - (mobile ? 108 : 16)),
+  };
+}
+
 type KnowledgeCategory =
   | "busnet_knowledge"
   | "business_rule"
@@ -693,11 +706,14 @@ export function AdminDashboardPage() {
   const [robotGreetingVideoFailed, setRobotGreetingVideoFailed] = useState(false);
   const [robotGreetingOpen, setRobotGreetingOpen] = useState(false);
   const [robotPosition, setRobotPosition] = useState<{ x: number; y: number }>(() => {
+    const bounds = typeof window === "undefined"
+      ? getRobotPositionBounds(360, 800)
+      : getRobotPositionBounds(window.innerWidth, window.innerHeight);
     const fallback = {
       x: typeof window === "undefined"
         ? 20
-        : Math.min(window.innerWidth > 680 ? 280 : 20, Math.max(16, window.innerWidth - 88)),
-      y: typeof window === "undefined" ? 120 : Math.max(16, window.innerHeight - 108),
+        : Math.min(window.innerWidth > 680 ? 280 : 20, bounds.maxX),
+      y: typeof window === "undefined" ? 120 : bounds.maxY,
     };
     if (typeof window === "undefined") return fallback;
     try {
@@ -708,8 +724,8 @@ export function AdminDashboardPage() {
       const position = value as { x?: number; y?: number };
       if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return fallback;
       return {
-        x: Math.min(Math.max(Number(position.x), 16), Math.max(16, window.innerWidth - 88)),
-        y: Math.min(Math.max(Number(position.y), 16), Math.max(16, window.innerHeight - 88)),
+        x: Math.min(Math.max(Number(position.x), 16), bounds.maxX),
+        y: Math.min(Math.max(Number(position.y), 16), bounds.maxY),
       };
     } catch {
       return fallback;
@@ -742,11 +758,74 @@ export function AdminDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
+
+  // Mobile Touch Gestures
+  const topBarRef = useTouchGestures<HTMLDivElement>({
+    onDoubleTap: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+  });
+  const sidebarDrawerRef = useTouchGestures<HTMLElement>({
+    onSwipeLeft: () => setMobileMenuOpen(false),
+  });
+  const workspaceTouchRef = useTouchGestures<HTMLElement>({
+    onSwipeRight: () => setMobileMenuOpen(true),
+    requireEdgeForRight: true,
+    edgeThreshold: 65,
+  });
+  const busiHubHeaderTouchRef = useTouchGestures<HTMLElement>({
+    onSwipeDown: () => setHubOpen(false),
+    swipeDownStartHeight: 72,
+  });
+
+  useEffect(() => {
+    const clampRobotPosition = () => {
+      const bounds = getRobotPositionBounds(window.innerWidth, window.innerHeight);
+      setRobotPosition((position) => ({
+        x: Math.min(Math.max(position.x, 16), bounds.maxX),
+        y: Math.min(Math.max(position.y, 16), bounds.maxY),
+      }));
+    };
+    window.addEventListener("resize", clampRobotPosition);
+    return () => window.removeEventListener("resize", clampRobotPosition);
+  }, []);
+
+  // Lock background scroll when mobile sidebar drawer is open
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (mobileMenuOpen) {
+      document.body.style.overflow = "hidden";
+      document.body.style.touchAction = "none";
+    } else {
+      document.body.style.overflow = "";
+      document.body.style.touchAction = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+      document.body.style.touchAction = "";
+    };
+  }, [mobileMenuOpen]);
+
+  const toggleBusiMobile = () => {
+    if (hubOpen) {
+      setHubOpen(false);
+      setBusiProfilePeekOpen(false);
+    } else if (busiProfilePeekOpen) {
+      setBusiProfilePeekOpen(false);
+    } else {
+      setBusiProfilePeekOpen(true);
+    }
+  };
   const hubPanelRef = useRef<HTMLDivElement>(null);
   const robotButtonRef = useRef<HTMLButtonElement>(null);
   const robotDragStartRef = useRef<{ x: number; y: number } | null>(null);
   const robotDragRef = useRef(false);
   const robotMovedRef = useRef(false);
+  const getRobotPositionFromPointer = (x: number, y: number) => {
+    const bounds = getRobotPositionBounds(window.innerWidth, window.innerHeight);
+    return {
+      x: Math.min(Math.max(x - bounds.size / 2, 16), bounds.maxX),
+      y: Math.min(Math.max(y - bounds.size / 2, 16), bounds.maxY),
+    };
+  };
   const robotGreetingTimerRef = useRef<number | null>(null);
   const busiProfilePeekTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
@@ -756,6 +835,21 @@ export function AdminDashboardPage() {
   }, []);
   const [selectedBooking, setSelectedBooking] = useState<BookingRow | null>(null);
   const [bookingEditing, setBookingEditing] = useState(false);
+
+  // Global Escape key listener to close mobile drawer / modals / BUSI
+  // Declared here so selectedBooking is in scope
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (mobileMenuOpen) setMobileMenuOpen(false);
+        if (busiProfilePeekOpen) setBusiProfilePeekOpen(false);
+        if (hubOpen) setHubOpen(false);
+        if (selectedBooking) setSelectedBooking(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen, busiProfilePeekOpen, hubOpen, selectedBooking]);
   const [bookingEditDraft, setBookingEditDraft] = useState({
     fullName: "",
     email: "",
@@ -2499,8 +2593,8 @@ export function AdminDashboardPage() {
         />
       )}
 
-      {/* Mobile Top Navigation Bar */}
-      <div className="admin-dashboard__mobile-topbar">
+      {/* Mobile Top Navigation Bar (double tap to scroll top) */}
+      <div className="admin-dashboard__mobile-topbar" ref={topBarRef}>
         <button
           type="button"
           className="admin-dashboard__mobile-hamburger"
@@ -2539,7 +2633,7 @@ export function AdminDashboardPage() {
         )}
       </div>
 
-      <aside className={`admin-dashboard__sidebar${mobileMenuOpen ? " is-mobile-active" : ""}`}>
+      <aside className={`admin-dashboard__sidebar${mobileMenuOpen ? " is-mobile-active" : ""}`} ref={sidebarDrawerRef}>
         <div className="admin-dashboard__brand">
           <button
             type="button"
@@ -2612,7 +2706,7 @@ export function AdminDashboardPage() {
         </div>
       </aside>
 
-      <section className="admin-dashboard__workspace">
+      <section className="admin-dashboard__workspace" ref={workspaceTouchRef}>
         {(() => {
           const unreadCount = unreadNotificationCount;
           const hubSearch = hubQuery.trim().toLowerCase();
@@ -2654,23 +2748,27 @@ export function AdminDashboardPage() {
                       : "",
                   ].filter(Boolean).join(" ")}
                   data-side={opensOnLeft ? "left" : "right"}
-                  style={{
-                    left: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
+                  style={
+                    typeof window !== "undefined" && window.innerWidth <= 680
                       ? undefined
-                      : !opensOnLeft
-                        ? Math.max(16, Math.min(robotPosition.x + 100, window.innerWidth - 390))
-                        : undefined,
-                    right: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
-                      ? undefined
-                      : opensOnLeft ? window.innerWidth - robotPosition.x + 16 : undefined,
-                    top: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
-                      ? undefined
-                      : Math.max(16, Math.min(robotPosition.y - 260, window.innerHeight - 636)),
-                  }}
+                      : {
+                          left: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
+                            ? undefined
+                            : !opensOnLeft
+                              ? Math.max(16, Math.min(robotPosition.x + 100, window.innerWidth - 390))
+                              : undefined,
+                          right: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
+                            ? undefined
+                            : opensOnLeft ? window.innerWidth - robotPosition.x + 16 : undefined,
+                          top: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
+                            ? undefined
+                            : Math.max(16, Math.min(robotPosition.y - 260, window.innerHeight - 636)),
+                        }
+                  }
                   role="dialog"
                   aria-label="Панель BUSI"
                 >
-                  <header className="busnet-hub__header">
+                  <header className="busnet-hub__header" ref={busiHubHeaderTouchRef}>
                     <div>
                       <p>BUSNET</p>
                       <h3>
@@ -4069,10 +4167,7 @@ export function AdminDashboardPage() {
                 if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
                   robotMovedRef.current = true;
                 }
-                setRobotPosition({
-                  x: Math.min(Math.max(event.clientX - 44, 16), Math.max(16, window.innerWidth - 88)),
-                  y: Math.min(Math.max(event.clientY - 44, 16), Math.max(16, window.innerHeight - 88)),
-                });
+                setRobotPosition(getRobotPositionFromPointer(event.clientX, event.clientY));
               }}
               onPointerUp={(event) => {
                 if (!robotDragRef.current) return;
@@ -4082,10 +4177,7 @@ export function AdminDashboardPage() {
                   event.currentTarget.releasePointerCapture(event.pointerId);
                 }
                 if (!robotMovedRef.current) return;
-                const finalPosition = {
-                  x: Math.min(Math.max(event.clientX - 44, 16), Math.max(16, window.innerWidth - 88)),
-                  y: Math.min(Math.max(event.clientY - 44, 16), Math.max(16, window.innerHeight - 88)),
-                };
+                const finalPosition = getRobotPositionFromPointer(event.clientX, event.clientY);
                 setRobotPosition(finalPosition);
                 try {
                   window.localStorage.setItem("busnet_ai_robot_position", JSON.stringify(finalPosition));
@@ -4127,15 +4219,19 @@ export function AdminDashboardPage() {
                 onOpenQuickActions={() => openBusiPanel("quick-actions")}
                 onOpenWorkspace={openBusiWorkspace}
                 onOpenChat={() => openBusiPanel("chat")}
-                style={{
-                  left: Math.max(12, Math.min(
-                    robotPosition.x < window.innerWidth / 2
-                      ? robotPosition.x + 96
-                      : robotPosition.x - 368,
-                    window.innerWidth - 368,
-                  )),
-                  top: Math.max(12, Math.min(robotPosition.y - 300, window.innerHeight - 420)),
-                }}
+                style={
+                  typeof window !== "undefined" && window.innerWidth <= 680
+                    ? undefined
+                    : {
+                        left: Math.max(12, Math.min(
+                          robotPosition.x < window.innerWidth / 2
+                            ? robotPosition.x + 96
+                            : robotPosition.x - 368,
+                          window.innerWidth - 368,
+                        )),
+                        top: Math.max(12, Math.min(robotPosition.y - 300, window.innerHeight - 420)),
+                      }
+                }
               />
             )}
             {robotGreetingOpen && (
@@ -4395,6 +4491,83 @@ export function AdminDashboardPage() {
           </div>
         )}
       </section>
+
+      {/* Mobile Bottom Navigation Bar (Thumb reach for 1-handed control) */}
+      <nav className="admin-dashboard__bottom-nav" aria-label="Мобільна навігація">
+        <button
+          type="button"
+          className={`admin-dashboard__bottom-nav-item${tab === "overview" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setHubOpen(false);
+            setBusiProfilePeekOpen(false);
+            navigate(TAB_PATHS.overview);
+          }}
+        >
+          <LayoutDashboard size={20} />
+          <span>{t("admin.tabs.overview")}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-dashboard__bottom-nav-item${tab === "bookings" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setHubOpen(false);
+            setBusiProfilePeekOpen(false);
+            navigate(TAB_PATHS.bookings);
+          }}
+        >
+          <div className="admin-dashboard__bottom-nav-icon-wrap">
+            <TicketCheck size={20} />
+            {notifications.filter((item) => item.type === "new_booking" && !item.read_at).length > 0 && (
+              <span className="admin-dashboard__bottom-nav-badge" />
+            )}
+          </div>
+          <span>{t("admin.tabs.bookings")}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-dashboard__bottom-nav-item${tab === "passengers" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setHubOpen(false);
+            setBusiProfilePeekOpen(false);
+            navigate(TAB_PATHS.passengers);
+          }}
+        >
+          <Users size={20} />
+          <span>{t("admin.tabs.passengers")}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-dashboard__bottom-nav-item admin-dashboard__bottom-nav-item--busi${busiProfilePeekOpen || hubOpen ? " is-active" : ""}`}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            toggleBusiMobile();
+          }}
+        >
+          <div className="admin-dashboard__bottom-nav-busi-circle">
+            <img src="/images/busnet-ai-assistant-robot.png" alt="" width={22} height={22} />
+          </div>
+          <span>BUSI</span>
+        </button>
+
+        <button
+          type="button"
+          className={`admin-dashboard__bottom-nav-item${mobileMenuOpen ? " is-active" : ""}`}
+          onClick={() => {
+            setHubOpen(false);
+            setBusiProfilePeekOpen(false);
+            setMobileMenuOpen((open) => !open);
+          }}
+        >
+          <Menu size={20} />
+          <span>{t("admin.tabsMore") || "Ще"}</span>
+        </button>
+      </nav>
     </main>
   );
 }
