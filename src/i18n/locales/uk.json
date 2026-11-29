@@ -177,6 +177,8 @@
     "providerGatewayAttention": "Потребує уваги: {{count}} помилок",
     "registeredPassengersLabel": "пасажирів",
     "cancellationQueueLabel": "на розгляд",
+    "statsShowAll": "Показати всі 12 показників",
+    "statsHideExtra": "Згорнути додаткові показники",
     "bookingsSubtitle": "Центр керування пасажирськими замовленнями",
     "bookingsDescription": "Операційний стан замовлень, поїздок і черги на розгляд.",
     "bookingMetrics": {

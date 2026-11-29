@@ -177,6 +177,8 @@
     "providerGatewayAttention": "Needs attention: {{count}} errors",
     "registeredPassengersLabel": "passengers",
     "cancellationQueueLabel": "review queue",
+    "statsShowAll": "Show all 12 metrics",
+    "statsHideExtra": "Collapse extra metrics",
     "bookingsSubtitle": "Passenger order management",
     "bookingsDescription": "Live view of bookings, trips and the review queue.",
     "bookingMetrics": {

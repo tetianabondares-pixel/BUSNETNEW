@@ -10,8 +10,10 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardList,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleAlert,
   Clock3,
   Compass,
@@ -738,6 +740,8 @@ export function AdminDashboardPage() {
   const agentInputRef = useRef<HTMLTextAreaElement>(null);
   const agentWorkingRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
   const hubPanelRef = useRef<HTMLDivElement>(null);
   const robotButtonRef = useRef<HTMLButtonElement>(null);
   const robotDragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -2485,8 +2489,57 @@ export function AdminDashboardPage() {
   const unreadNotificationCount = notifications.filter((item) => !item.read_at).length;
 
   return (
-    <main className={`admin-dashboard${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
-      <aside className="admin-dashboard__sidebar">
+    <main className={`admin-dashboard${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${mobileMenuOpen ? " is-mobile-open" : ""}`}>
+      {/* Mobile drawer backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="admin-dashboard__mobile-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Mobile Top Navigation Bar */}
+      <div className="admin-dashboard__mobile-topbar">
+        <button
+          type="button"
+          className="admin-dashboard__mobile-hamburger"
+          aria-label="Відкрити меню навігації"
+          onClick={() => setMobileMenuOpen(true)}
+        >
+          <Menu size={22} />
+          {unreadNotificationCount > 0 && (
+            <span className="admin-dashboard__mobile-badge">{unreadNotificationCount}</span>
+          )}
+        </button>
+
+        <div className="admin-dashboard__mobile-brand">
+          <img src="/icons/busnet-192.png" alt="" width={26} height={26} />
+          <div className="admin-dashboard__mobile-brand-text">
+            <span className="admin-dashboard__mobile-eyebrow">BUSNET UA</span>
+            <span className="admin-dashboard__mobile-title">
+              {tab === "overview"
+                ? t("admin.tabs.overview")
+                : allNavItems.find((item) => item.id === tab)?.label || t("admin.dashboard")}
+            </span>
+          </div>
+        </div>
+
+        {["super_admin", "admin", "provider_operator"].includes(role) && (
+          <button
+            type="button"
+            className={`admin-dashboard__mobile-sync${syncing ? " is-loading" : ""}`}
+            aria-label={t("admin.catalogSyncButton")}
+            title={t("admin.catalogSyncButton")}
+            onClick={() => void syncCatalog()}
+            disabled={syncing}
+          >
+            <RefreshCw size={17} className={syncing ? "is-spinning" : ""} />
+          </button>
+        )}
+      </div>
+
+      <aside className={`admin-dashboard__sidebar${mobileMenuOpen ? " is-mobile-active" : ""}`}>
         <div className="admin-dashboard__brand">
           <button
             type="button"
@@ -2509,6 +2562,14 @@ export function AdminDashboardPage() {
             <p className="admin-dashboard__eyebrow">BUSNET UA</p>
             <h1>{t("admin.dashboard")}</h1>
           </div>
+          <button
+            type="button"
+            className="admin-dashboard__mobile-close"
+            aria-label="Закрити меню"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <X size={20} />
+          </button>
         </div>
         <nav aria-label={t("admin.navigation")}>
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -2516,7 +2577,10 @@ export function AdminDashboardPage() {
               key={id}
               className={tab === id ? "is-active" : ""}
               type="button"
-              onClick={() => navigate(TAB_PATHS[id])}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                navigate(TAB_PATHS[id]);
+              }}
             >
               <Icon size={18} aria-hidden="true" />
               <span className="admin-dashboard__nav-label">{label}</span>
@@ -3135,7 +3199,7 @@ export function AdminDashboardPage() {
               )}
             </header>
             {loadErrors.stats && <p className="admin-dashboard__error" role="alert">{loadErrors.stats}</p>}
-            <div className="admin-dashboard__stats">
+            <div className={`admin-dashboard__stats${mobileStatsExpanded ? " is-expanded" : ""}`}>
               <article className="is-neon-blue">
                 <span><Receipt size={18} /></span>
                 <strong>{stats.bookings ?? "—"}</strong>
@@ -3154,61 +3218,75 @@ export function AdminDashboardPage() {
                 <p>{t("admin.stats.confirmed")}</p>
                 <div className="admin-dashboard__stat-bar is-emerald" />
               </article>
-              <article className="is-neon-rose">
-                <span><XCircle size={18} /></span>
-                <strong>{stats.cancelled ?? "—"}</strong>
-                <p>{t("admin.stats.cancelled")}</p>
-                <div className="admin-dashboard__stat-bar is-rose" />
-              </article>
-              <article className="is-neon-amber">
-                <span><Hourglass size={18} /></span>
-                <strong>{stats.expired ?? "—"}</strong>
-                <p>{t("admin.stats.expired")}</p>
-                <div className="admin-dashboard__stat-bar is-amber" />
-              </article>
-              <article className="is-neon-purple">
-                <span><RotateCcw size={18} /></span>
-                <strong>{stats.refunded ?? "—"}</strong>
-                <p>{t("admin.stats.refunded")}</p>
-                <div className="admin-dashboard__stat-bar is-purple" />
-              </article>
-              <article className="is-neon-cyan">
-                <span><Users size={18} /></span>
-                <strong>{stats.passengers ?? "—"}</strong>
-                <p>{t("admin.stats.passengers")}</p>
-                <div className="admin-dashboard__stat-bar is-cyan" />
-              </article>
-              <article className="is-neon-rose">
-                <span><ShieldAlert size={18} /></span>
-                <strong>{stats.cancellations ?? "—"}</strong>
-                <p>{t("admin.stats.cancellations")}</p>
-                <div className="admin-dashboard__stat-bar is-rose" />
-              </article>
-              <article className="is-neon-cyan">
-                <span><MapIcon size={18} /></span>
-                <strong>{stats.locations ?? "—"}</strong>
-                <p>{t("admin.stats.locations")}</p>
-                <div className="admin-dashboard__stat-bar is-cyan" />
-              </article>
-              <article className="is-neon-blue">
-                <span><BookOpen size={18} /></span>
-                <strong>{stats.routes ?? "—"}</strong>
-                <p>{t("admin.stats.routes")}</p>
-                <div className="admin-dashboard__stat-bar is-blue" />
-              </article>
-              <article className="is-neon-purple">
-                <span><CalendarDays size={18} /></span>
-                <strong>{stats.schedules ?? "—"}</strong>
-                <p>{t("admin.stats.schedules")}</p>
-                <div className="admin-dashboard__stat-bar is-purple" />
-              </article>
               <article className={(stats.providerErrors ?? 0) > 0 ? "is-neon-rose has-alert" : "is-neon-emerald"}>
                 <span><AlertOctagon size={18} /></span>
                 <strong>{stats.providerErrors ?? "—"}</strong>
                 <p>{t("admin.stats.providerErrors")}</p>
                 <div className={`admin-dashboard__stat-bar ${(stats.providerErrors ?? 0) > 0 ? "is-rose" : "is-emerald"}`} />
               </article>
+
+              {/* Secondary metrics (collapsed by default on mobile, always visible on desktop) */}
+              <article className="is-neon-rose is-secondary">
+                <span><XCircle size={18} /></span>
+                <strong>{stats.cancelled ?? "—"}</strong>
+                <p>{t("admin.stats.cancelled")}</p>
+                <div className="admin-dashboard__stat-bar is-rose" />
+              </article>
+              <article className="is-neon-amber is-secondary">
+                <span><Hourglass size={18} /></span>
+                <strong>{stats.expired ?? "—"}</strong>
+                <p>{t("admin.stats.expired")}</p>
+                <div className="admin-dashboard__stat-bar is-amber" />
+              </article>
+              <article className="is-neon-purple is-secondary">
+                <span><RotateCcw size={18} /></span>
+                <strong>{stats.refunded ?? "—"}</strong>
+                <p>{t("admin.stats.refunded")}</p>
+                <div className="admin-dashboard__stat-bar is-purple" />
+              </article>
+              <article className="is-neon-cyan is-secondary">
+                <span><Users size={18} /></span>
+                <strong>{stats.passengers ?? "—"}</strong>
+                <p>{t("admin.stats.passengers")}</p>
+                <div className="admin-dashboard__stat-bar is-cyan" />
+              </article>
+              <article className="is-neon-rose is-secondary">
+                <span><ShieldAlert size={18} /></span>
+                <strong>{stats.cancellations ?? "—"}</strong>
+                <p>{t("admin.stats.cancellations")}</p>
+                <div className="admin-dashboard__stat-bar is-rose" />
+              </article>
+              <article className="is-neon-cyan is-secondary">
+                <span><MapIcon size={18} /></span>
+                <strong>{stats.locations ?? "—"}</strong>
+                <p>{t("admin.stats.locations")}</p>
+                <div className="admin-dashboard__stat-bar is-cyan" />
+              </article>
+              <article className="is-neon-blue is-secondary">
+                <span><BookOpen size={18} /></span>
+                <strong>{stats.routes ?? "—"}</strong>
+                <p>{t("admin.stats.routes")}</p>
+                <div className="admin-dashboard__stat-bar is-blue" />
+              </article>
+              <article className="is-neon-purple is-secondary">
+                <span><CalendarDays size={18} /></span>
+                <strong>{stats.schedules ?? "—"}</strong>
+                <p>{t("admin.stats.schedules")}</p>
+                <div className="admin-dashboard__stat-bar is-purple" />
+              </article>
             </div>
+            <button
+              type="button"
+              className="admin-dashboard__stats-toggle"
+              onClick={() => setMobileStatsExpanded((prev) => !prev)}
+              aria-expanded={mobileStatsExpanded}
+            >
+              {mobileStatsExpanded ? (
+                <><ChevronUp size={16} /> {t("admin.statsHideExtra") || "Згорнути додаткові показники"}</>
+              ) : (
+                <><ChevronDown size={16} /> {t("admin.statsShowAll") || "Показати всі 12 показників"}</>
+              )}
+            </button>
             <AdminOverviewCharts stats={stats} bookingSummary={bookingSummary} t={t} />
             <div className="admin-dashboard__panel">
               <div className="admin-dashboard__panel-title">
