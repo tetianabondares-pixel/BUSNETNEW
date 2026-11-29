@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useDeleteExperience } from "@/components/GlobalDeleteExperience";
 import {
   Activity,
+  AlertOctagon,
   Bell,
   BookOpen,
   CalendarDays,
@@ -13,9 +14,11 @@ import {
   ChevronRight,
   CircleAlert,
   Clock3,
+  Compass,
   Download,
   FileText,
   Filter,
+  Hourglass,
   ListTodo,
   Mail,
   LayoutDashboard,
@@ -30,11 +33,13 @@ import {
   Pencil,
   Phone,
   Plus,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Search,
   Send,
   Settings,
+  ShieldAlert,
   SlidersHorizontal,
   Star,
   Sun,
@@ -42,6 +47,7 @@ import {
   Trash2,
   Users,
   X,
+  XCircle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { askBusnetAssistant, type AssistantChatHistoryMessage } from "@/lib/assistantChat";
@@ -58,6 +64,7 @@ import {
 } from "@/lib/adminPassengerAssistant";
 import { useTheme } from "@/theme";
 import { AssistantCapabilitiesPanel } from "@/pages/admin/AssistantCapabilitiesPanel";
+import { AdminOverviewCharts } from "@/pages/admin/AdminOverviewCharts";
 import { BusiProfilePanel, BusiProfilePeek, useBusiProfileData } from "@/pages/admin/BusiProfile";
 import { KnowledgeCenterPanel } from "@/pages/admin/KnowledgeCenterPanel";
 import "./AdminDashboardPage.css";
@@ -3129,19 +3136,80 @@ export function AdminDashboardPage() {
             </header>
             {loadErrors.stats && <p className="admin-dashboard__error" role="alert">{loadErrors.stats}</p>}
             <div className="admin-dashboard__stats">
-              <article><span><TicketCheck size={18} /></span><strong>{stats.bookings ?? "—"}</strong><p>{t("admin.stats.bookings")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.pending ?? "—"}</strong><p>{t("admin.stats.pending")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.confirmed ?? "—"}</strong><p>{t("admin.stats.confirmed")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.cancelled ?? "—"}</strong><p>{t("admin.stats.cancelled")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.expired ?? "—"}</strong><p>{t("admin.stats.expired")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.refunded ?? "—"}</strong><p>{t("admin.stats.refunded")}</p></article>
-              <article><span><Users size={18} /></span><strong>{stats.passengers ?? "—"}</strong><p>{t("admin.stats.passengers")}</p></article>
-              <article><span><TicketCheck size={18} /></span><strong>{stats.cancellations ?? "—"}</strong><p>{t("admin.stats.cancellations")}</p></article>
-              <article><span><MapIcon size={18} /></span><strong>{stats.locations ?? "—"}</strong><p>{t("admin.stats.locations")}</p></article>
-              <article><span><BookOpen size={18} /></span><strong>{stats.routes ?? "—"}</strong><p>{t("admin.stats.routes")}</p></article>
-              <article><span><Settings size={18} /></span><strong>{stats.schedules ?? "—"}</strong><p>{t("admin.stats.schedules")}</p></article>
-              <article><span><RefreshCw size={18} /></span><strong>{stats.providerErrors ?? "—"}</strong><p>{t("admin.stats.providerErrors")}</p></article>
+              <article className="is-neon-blue">
+                <span><Receipt size={18} /></span>
+                <strong>{stats.bookings ?? "—"}</strong>
+                <p>{t("admin.stats.bookings")}</p>
+                <div className="admin-dashboard__stat-bar is-blue" />
+              </article>
+              <article className="is-neon-amber">
+                <span><Clock3 size={18} /></span>
+                <strong>{stats.pending ?? "—"}</strong>
+                <p>{t("admin.stats.pending")}</p>
+                <div className="admin-dashboard__stat-bar is-amber" />
+              </article>
+              <article className="is-neon-emerald">
+                <span><CheckCircle2 size={18} /></span>
+                <strong>{stats.confirmed ?? "—"}</strong>
+                <p>{t("admin.stats.confirmed")}</p>
+                <div className="admin-dashboard__stat-bar is-emerald" />
+              </article>
+              <article className="is-neon-rose">
+                <span><XCircle size={18} /></span>
+                <strong>{stats.cancelled ?? "—"}</strong>
+                <p>{t("admin.stats.cancelled")}</p>
+                <div className="admin-dashboard__stat-bar is-rose" />
+              </article>
+              <article className="is-neon-amber">
+                <span><Hourglass size={18} /></span>
+                <strong>{stats.expired ?? "—"}</strong>
+                <p>{t("admin.stats.expired")}</p>
+                <div className="admin-dashboard__stat-bar is-amber" />
+              </article>
+              <article className="is-neon-purple">
+                <span><RotateCcw size={18} /></span>
+                <strong>{stats.refunded ?? "—"}</strong>
+                <p>{t("admin.stats.refunded")}</p>
+                <div className="admin-dashboard__stat-bar is-purple" />
+              </article>
+              <article className="is-neon-cyan">
+                <span><Users size={18} /></span>
+                <strong>{stats.passengers ?? "—"}</strong>
+                <p>{t("admin.stats.passengers")}</p>
+                <div className="admin-dashboard__stat-bar is-cyan" />
+              </article>
+              <article className="is-neon-rose">
+                <span><ShieldAlert size={18} /></span>
+                <strong>{stats.cancellations ?? "—"}</strong>
+                <p>{t("admin.stats.cancellations")}</p>
+                <div className="admin-dashboard__stat-bar is-rose" />
+              </article>
+              <article className="is-neon-cyan">
+                <span><MapIcon size={18} /></span>
+                <strong>{stats.locations ?? "—"}</strong>
+                <p>{t("admin.stats.locations")}</p>
+                <div className="admin-dashboard__stat-bar is-cyan" />
+              </article>
+              <article className="is-neon-blue">
+                <span><BookOpen size={18} /></span>
+                <strong>{stats.routes ?? "—"}</strong>
+                <p>{t("admin.stats.routes")}</p>
+                <div className="admin-dashboard__stat-bar is-blue" />
+              </article>
+              <article className="is-neon-purple">
+                <span><CalendarDays size={18} /></span>
+                <strong>{stats.schedules ?? "—"}</strong>
+                <p>{t("admin.stats.schedules")}</p>
+                <div className="admin-dashboard__stat-bar is-purple" />
+              </article>
+              <article className={(stats.providerErrors ?? 0) > 0 ? "is-neon-rose has-alert" : "is-neon-emerald"}>
+                <span><AlertOctagon size={18} /></span>
+                <strong>{stats.providerErrors ?? "—"}</strong>
+                <p>{t("admin.stats.providerErrors")}</p>
+                <div className={`admin-dashboard__stat-bar ${(stats.providerErrors ?? 0) > 0 ? "is-rose" : "is-emerald"}`} />
+              </article>
             </div>
+            <AdminOverviewCharts stats={stats} bookingSummary={bookingSummary} t={t} />
             <div className="admin-dashboard__panel">
               <div className="admin-dashboard__panel-title">
                 <h3>{t("admin.recentBookings")}</h3>
