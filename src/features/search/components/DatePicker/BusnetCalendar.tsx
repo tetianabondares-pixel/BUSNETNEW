@@ -256,10 +256,10 @@ export function BusnetCalendar({
         )}
       </div>
 
-      {!missingRoute && (availability.loading || availability.error || availability.data.length > 0) && (
+      {(missingRoute || availability.loading || availability.error || availability.data.length > 0) && (
         <div className="busnet-calendar-status-row" aria-live="polite">
           <span className={availability.error ? "busnet-calendar-status-error" : ""}>{statusText}</span>
-          {availability.error && (
+          {availability.error && !missingRoute && (
             <button type="button" onClick={availability.retry}>{t("calendar.retry")}</button>
           )}
         </div>

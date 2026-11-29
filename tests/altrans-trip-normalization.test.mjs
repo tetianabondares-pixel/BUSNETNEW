@@ -7,6 +7,7 @@ import {
   selectProviderTrip,
 } from "../supabase/functions/altrans-adapter/trip-normalization.ts";
 import {
+  buildStopsFromProviderRouteDetails,
   buildStopsFromRouteSchedule,
 } from "../supabase/functions/altrans-adapter/route-itinerary.ts";
 
@@ -373,6 +374,87 @@ test("uses a matching route schedule for intermediate departures without inventi
     },
     {
       city: "Рим",
+      arrival_date: "2026-11-06",
+      arrival_time: "16:20:00",
+      departure_date: null,
+      departure_time: null,
+    },
+  ]);
+});
+
+test("builds every intermediate stop from AL-TRANS route-details schedules", () => {
+  const trip = normalizeProviderTrip({
+    canBook: true,
+    departure_date: "05.11.2026",
+    departure_time: "09:30:00",
+    arrival_date: "06.11.2026",
+    arrival_time: "16:20:00",
+    trips: [{
+      id: 31145,
+      route_id: 118,
+      departure_city_id: 1,
+      departure_city: "Львів",
+      departure_place: "Автовокзал",
+      arrival_city_id: 41,
+      arrival_city: "Рим",
+      arrival_place: "Autostazione",
+    }],
+  }, 0);
+
+  const stops = buildStopsFromProviderRouteDetails(trip, [{
+    departure_day: "Четвер",
+    return_day: "Понеділок",
+    items: [
+      {
+        city_id: 1,
+        city_name: "Львів",
+        departure_day_str: "Четвер",
+        departure_time_str: "09:30:00",
+        return_day_str: "Вівторок",
+        return_time_str: "09:30:00",
+        place: "Автовокзал",
+      },
+      {
+        city_id: 20,
+        city_name: "Перемишль",
+        departure_day_str: "П'ятниця",
+        departure_time_str: "12:15:00",
+        return_day_str: "Вівторок",
+        return_time_str: "12:15:00",
+        place: "Dworzec autobusowy",
+      },
+      {
+        city_id: 41,
+        city_name: "Рим",
+        departure_day_str: "П'ятниця",
+        departure_time_str: "16:20:00",
+        return_day_str: "Понеділок",
+        return_time_str: "16:20:00",
+        place: "Autostazione",
+      },
+    ],
+  }], "uk");
+
+  assert.deepEqual(stops, [
+    {
+      city: "Львів",
+      place: "Автовокзал",
+      arrival_date: null,
+      arrival_time: null,
+      departure_date: "2026-11-05",
+      departure_time: "09:30:00",
+    },
+    {
+      city: "Перемишль",
+      place: "Dworzec autobusowy",
+      arrival_date: null,
+      arrival_time: null,
+      departure_date: "2026-11-06",
+      departure_time: "12:15:00",
+    },
+    {
+      city: "Рим",
+      place: "Autostazione",
       arrival_date: "2026-11-06",
       arrival_time: "16:20:00",
       departure_date: null,

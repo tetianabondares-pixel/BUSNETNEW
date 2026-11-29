@@ -1,4 +1,6 @@
 import type { NormalizedProviderTrip, ProviderStop } from "./trip-normalization.ts";
+import { cityLocalizations } from "./city-localizations.ts";
+import { normalizeProviderSchedule } from "./schedule-import.ts";
 
 export type RouteSchedule = {
   id: string;
@@ -66,6 +68,112 @@ function localizedCity(location: RouteLocation, locale: string): string {
   if (locale === "en") return location.name_en || location.name_uk;
   if (locale === "it") return location.name_it || location.name_uk;
   return location.name_uk;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export function buildStopsFromProviderRouteDetails(
+  trip: NormalizedProviderTrip,
+  providerSchedules: readonly unknown[],
+  locale: string,
+): ProviderStop[] | null {
+  if (
+    trip.segment_count !== 1 ||
+    !trip.provider_route_id ||
+    !trip.departure_city_id ||
+    !trip.arrival_city_id
+  ) {
+    return null;
+  }
+
+  const schedules: RouteSchedule[] = [];
+  const scheduleStops: RouteScheduleStop[] = [];
+  const locationsById = new Map<string, RouteLocation>();
+  let scheduleIndex = 0;
+
+  for (const scheduleValue of providerSchedules) {
+    const schedule = asRecord(scheduleValue);
+    const items = Array.isArray(schedule?.items) ? schedule.items : [];
+    if (!schedule || items.length < 2) continue;
+
+    const scheduleLocations: RouteLocation[] = [];
+    let invalidLocations = false;
+    for (const itemValue of items) {
+      const item = asRecord(itemValue);
+      const cityId = item?.city_id;
+      const cityName = typeof item?.city_name === "string" ? item.city_name.trim() : "";
+      if (
+        (typeof cityId !== "number" && typeof cityId !== "string") ||
+        !String(cityId).trim() ||
+        !cityName
+      ) {
+        invalidLocations = true;
+        break;
+      }
+
+      const id = String(cityId);
+      const localization = cityLocalizations[cityName];
+      scheduleLocations.push({
+        id,
+        provider_location_id: id,
+        name_uk: cityName,
+        name_en: localization?.name_en ?? null,
+        name_it: localization?.name_it ?? null,
+      });
+    }
+    if (invalidLocations) continue;
+
+    let normalizedSchedules: ReturnType<typeof normalizeProviderSchedule>;
+    try {
+      normalizedSchedules = normalizeProviderSchedule(trip.provider_route_id, schedule);
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("INVALID_SCHEDULE")) continue;
+      throw error;
+    }
+
+    for (const location of scheduleLocations) {
+      const existing = locationsById.get(location.id);
+      if (existing && existing.name_uk !== location.name_uk) {
+        invalidLocations = true;
+        break;
+      }
+      locationsById.set(location.id, location);
+    }
+    if (invalidLocations) continue;
+
+    for (const normalizedSchedule of normalizedSchedules) {
+      const scheduleId = `provider-${scheduleIndex}-${normalizedSchedule.direction}`;
+      schedules.push({
+        id: scheduleId,
+        provider_route_id: normalizedSchedule.provider_route_id,
+        direction: normalizedSchedule.direction,
+        service_weekday: normalizedSchedule.service_weekday,
+      });
+      for (const stop of normalizedSchedule.stops) {
+        scheduleStops.push({
+          schedule_id: scheduleId,
+          location_id: stop.provider_location_id,
+          stop_order: stop.stop_order,
+          day_offset: stop.day_offset,
+          departure_time: stop.departure_time,
+          place: stop.place,
+        });
+      }
+    }
+    scheduleIndex += 1;
+  }
+
+  return buildStopsFromRouteSchedule(
+    trip,
+    schedules,
+    scheduleStops,
+    [...locationsById.values()],
+    locale,
+  );
 }
 
 export function buildStopsFromRouteSchedule(

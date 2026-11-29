@@ -269,6 +269,69 @@ html[data-theme="dark"] .search-widget-panel:hover {
   min-width: 0;
 }
 
+.search-widget-inline-completion {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre;
+  font-size: 13.333px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.search-widget-inline-completion__prefix {
+  visibility: hidden;
+}
+
+.search-widget-inline-completion__suffix {
+  color: #718198;
+}
+
+html[data-theme="dark"] .search-widget-inline-completion__suffix {
+  color: #91a6bf;
+}
+
+.search-widget-screenreader-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.search-widget-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b42318;
+  font-size: 0.75rem;
+}
+
+.search-widget-inline-error button {
+  color: #087dff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] .search-widget-inline-error {
+  color: #fca5a5;
+}
+
+@media (max-width: 767px) {
+  .search-widget-inline-completion {
+    font-size: 16px;
+  }
+}
+
 .search-widget-field--from,
 .search-widget-field--to {
   min-height: 56px;

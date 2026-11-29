@@ -74,14 +74,23 @@ export function SearchWidget({ selectedRoute = null }: Props) {
   const [active, setActive] = useState<Field | "date" | null>(null);
   const [isSwapped, setIsSwapped] = useState(false);
   const [validationError, setValidationError] = useState<SearchValidationError | null>(null);
+  const [suggestions, setSuggestions] = useState<ResolvedLocation[]>([]);
+  const [loadingLocations, setLoadingLocations] = useState(false);
+  const [locationSearchError, setLocationSearchError] = useState<"rpc" | "empty" | null>(null);
+  const [retrySearch, setRetrySearch] = useState(0);
+  const [composing, setComposing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const dateTriggerRef = useRef<HTMLButtonElement>(null);
+  const inputRefs = useRef<Record<Field, HTMLInputElement | null>>({ from: null, to: null });
+  const requestRef = useRef(0);
 
   useEffect(() => {
     if (!selectedRoute) return;
     setFromLocation(selectedRoute.from); setToLocation(selectedRoute.to);
     setFromText(selectedRoute.from.name); setToText(selectedRoute.to.name);
     setValidationError(null);
+    setActive(null);
+    setSuggestions([]);
   }, [selectedRoute]);
 
   useEffect(() => {
@@ -92,6 +101,7 @@ export function SearchWidget({ selectedRoute = null }: Props) {
     setToText(routePrefill.to);
     setValidationError(null);
     setActive(null);
+    setSuggestions([]);
   }, [routePrefill]);
 
   useEffect(() => {
@@ -104,31 +114,117 @@ export function SearchWidget({ selectedRoute = null }: Props) {
   useEffect(() => {
     const close = (event: MouseEvent) => {
       if (containerRef.current?.contains(event.target as Node)) return;
-      if (event.target instanceof Element &&
-          event.target.closest(".busnet-calendar-sheet, .busnet-calendar-popover, .busnet-calendar-backdrop")) return;
+      if (event.target instanceof Element && event.target.closest(
+        ".busnet-calendar-sheet, .busnet-calendar-popover, .busnet-calendar-backdrop",
+      )) return;
       setActive(null);
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
+  const activeText = active === "from" ? fromText : active === "to" ? toText : "";
+  useEffect(() => {
+    if (active !== "from" && active !== "to") return;
+    const text = activeText.trim();
+    const requestId = ++requestRef.current;
+    if (!text) {
+      setSuggestions([]);
+      setLoadingLocations(false);
+      setLocationSearchError(null);
+      return;
+    }
+
+    setLoadingLocations(true);
+    setLocationSearchError(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const rpc = active === "to" ? "search_destination_locations" : "search_origin_locations";
+        const { data, error } = await supabase.rpc(rpc, {
+          p_query: text,
+          p_language: language,
+          p_limit: 8,
+          ...(active === "to"
+            ? { p_from_location_id: fromLocation?.id ?? null }
+            : { p_to_location_id: toLocation?.id ?? null }),
+        });
+        if (requestId !== requestRef.current) return;
+        if (error || !Array.isArray(data)) {
+          setSuggestions([]);
+          setLocationSearchError("rpc");
+        } else {
+          const locations = data.map((row) => rowToLocation(row as Record<string, unknown>, language));
+          const query = text.toLocaleLowerCase(language);
+          const matchesPrefix = (location: ResolvedLocation) =>
+            [location.name, location.nameUk, location.nameEn, location.nameIt]
+              .filter((name): name is string => Boolean(name))
+              .some((name) => name.toLocaleLowerCase(language).startsWith(query));
+          locations.sort((left, right) => {
+            return Number(!matchesPrefix(left)) - Number(!matchesPrefix(right));
+          });
+          setSuggestions(locations);
+          setLocationSearchError(locations.length ? null : "empty");
+        }
+        setLoadingLocations(false);
+      } catch {
+        if (requestId !== requestRef.current) return;
+        setSuggestions([]);
+        setLoadingLocations(false);
+        setLocationSearchError("rpc");
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      requestRef.current += 1;
+    };
+  }, [active, activeText, fromLocation?.id, toLocation?.id, language, retrySearch]);
+
+  const inlineSuggestion = active === "from" || active === "to"
+    && !loadingLocations
+    && !locationSearchError
+    && activeText === activeText.trim()
+    && activeText.trim()
+    ? suggestions.map((location) => {
+      const query = activeText.trim().toLocaleLowerCase(language);
+      const completionText = [location.name, location.nameUk, location.nameEn, location.nameIt]
+        .filter((name): name is string => Boolean(name))
+        .find((name) => name.toLocaleLowerCase(language).startsWith(query));
+      return completionText ? { location, completionText } : null;
+    }).find((suggestion) => suggestion !== null) ?? null
+    : null;
+  const selectLocation = (
+    field: Field,
+    location: ResolvedLocation,
+    nextAction: "close" | "destination" | "calendar" = "close",
+  ) => {
+    if (field === "from") { setFromLocation(location); setFromText(location.name); }
+    else { setToLocation(location); setToText(location.name); }
+    setValidationError(null);
+    setSuggestions([]);
+    if (nextAction === "destination") {
+      setActive("to");
+      window.requestAnimationFrame(() => inputRefs.current.to?.focus());
+    } else {
+      setActive(nextAction === "calendar" ? "date" : null);
+    }
+  };
+
   const edit = (field: Field, value: string) => {
     setValidationError(null);
+    setSuggestions([]);
+    setLocationSearchError(null);
     if (field === "from") { setFromText(value); setFromLocation(null); }
     else { setToText(value); setToLocation(null); }
-    setActive(null);
-  };
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void handleSearch();
-    } else if (event.key === "Escape") setActive(null);
+    setActive(field);
   };
   const swap = () => {
     const oldFrom = fromLocation; setFromLocation(toLocation); setToLocation(oldFrom);
     const oldText = fromText; setFromText(toText); setToText(oldText);
     setIsSwapped((current) => !current);
     setValidationError(null);
+    setActive(null);
+    setSuggestions([]);
   };
   const resolveTypedLocation = async (
     text: string,
@@ -177,8 +273,61 @@ export function SearchWidget({ selectedRoute = null }: Props) {
     setValidationError(null);
     navigate(`/booking?fromId=${encodeURIComponent(resolvedFrom.id)}&toId=${encodeURIComponent(resolvedTo.id)}&date=${encodeURIComponent(dateISO)}`);
   };
+  const handleFieldEnter = async (field: Field) => {
+    const text = field === "from" ? fromText : toText;
+    const selectedLocation = field === "from" ? fromLocation : toLocation;
+    const suggestedLocation = active === field && !loadingLocations && !locationSearchError
+      ? inlineSuggestion?.location ?? suggestions[0] ?? null
+      : null;
+    let location = selectedLocation ?? suggestedLocation;
+
+    if (!location && text.trim()) {
+      location = await resolveTypedLocation(
+        text,
+        field === "from" ? "search_origin_locations" : "search_destination_locations",
+        field === "to" ? fromLocation?.id ?? null : null,
+      );
+    }
+
+    if (!location) {
+      setValidationError(field === "from" ? "origin" : "destination");
+      return;
+    }
+    if (field === "to" && !fromLocation) {
+      setValidationError("origin");
+      return;
+    }
+    if ((field === "from" && toLocation?.id === location.id) ||
+        (field === "to" && fromLocation?.id === location.id)) {
+      setValidationError("sameLocation");
+      return;
+    }
+
+    selectLocation(field, location, field === "from" ? "destination" : "calendar");
+  };
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>, field: Field) => {
+    if (composing) return;
+    const canAcceptSuggestion = active === field && inlineSuggestion !== null;
+    if (event.key === "ArrowRight" && canAcceptSuggestion &&
+        event.currentTarget.selectionStart === activeText.length &&
+        event.currentTarget.selectionEnd === activeText.length) {
+      event.preventDefault();
+      selectLocation(field, inlineSuggestion.location);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      void handleFieldEnter(field);
+    } else if (event.key === "Tab") {
+      if (canAcceptSuggestion) selectLocation(field, inlineSuggestion.location);
+      else setActive(null);
+    } else if (event.key === "Escape") {
+      setActive(null);
+    }
+  };
   const renderField = (field: Field) => {
     const text = field === "from" ? fromText : toText;
+    const completionSuffix = active === field
+      ? inlineSuggestion?.completionText.slice(text.length) ?? ""
+      : "";
     const inputId = `search-${field}`;
     return <div className={`search-widget-field search-widget-field--${field}`}
       style={{ flex: "1 1 32%", minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>
@@ -190,13 +339,46 @@ export function SearchWidget({ selectedRoute = null }: Props) {
           {t(`search.${field}Label`)}
         </label>
         <div className="search-widget-input-wrap">
+          {completionSuffix && (
+            <span className="search-widget-inline-completion" aria-hidden="true">
+              <span className="search-widget-inline-completion__prefix">{text}</span>
+              <span className="search-widget-inline-completion__suffix">{completionSuffix}</span>
+            </span>
+          )}
           <input id={inputId}
+            ref={(element) => { inputRefs.current[field] = element; }}
+            aria-autocomplete="inline"
+            aria-busy={active === field && loadingLocations}
             name={`busnet-${field}-city`} autoComplete="off" autoCorrect="off" spellCheck={false}
-            value={text} onFocus={() => setActive(null)} onChange={(event) => edit(field, event.target.value)}
-            onKeyDown={handleKeyDown}
+            value={text} onFocus={() => {
+              setSuggestions([]);
+              setLocationSearchError(null);
+              setActive(field);
+            }}
+            onChange={(event) => edit(field, event.target.value)}
+            onKeyDown={(event) => handleKeyDown(event, field)}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
             placeholder={t("search.cityPlaceholder")}
-            style={{ position: "relative", zIndex: 1, background: "transparent", border: 0, outline: 0, width: "100%", color: resolved === "dark" ? "#fff" : "#172033", fontWeight: 600, lineHeight: 1.3, letterSpacing: "-0.015em", textTransform: "none" }} />
+            style={{ position: "relative", zIndex: 1, background: "transparent", border: 0, outline: 0, width: "100%", padding: 0, color: resolved === "dark" ? "#fff" : "#172033", fontWeight: 600, lineHeight: 1.3, letterSpacing: "-0.015em", textTransform: "none" }} />
+          {active === field && (
+            <span className="search-widget-screenreader-status" role="status" aria-live="polite">
+              {loadingLocations
+                ? t("search.loading")
+                : locationSearchError === "empty"
+                  ? t("search.noLocations")
+                  : ""}
+            </span>
+          )}
         </div>
+        {active === field && locationSearchError === "rpc" && (
+          <div className="search-widget-inline-error" role="alert">
+            <span>{t("search.locationLoadError")}</span>
+            <button type="button" onClick={() => setRetrySearch((value) => value + 1)}>
+              {t("search.retry")}
+            </button>
+          </div>
+        )}
       </div>
     </div>;
   };

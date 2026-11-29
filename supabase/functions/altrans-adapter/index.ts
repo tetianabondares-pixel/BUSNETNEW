@@ -13,10 +13,7 @@ import {
   type NormalizedProviderTrip,
 } from "./trip-normalization.ts";
 import {
-  buildStopsFromRouteSchedule,
-  type RouteLocation,
-  type RouteSchedule,
-  type RouteScheduleStop,
+  buildStopsFromProviderRouteDetails,
 } from "./route-itinerary.ts";
 
 type JsonRecord = Record<string, unknown>;
@@ -185,7 +182,7 @@ async function resolveProviderLocationId(locationId: string) {
     : { ok: false, status: 404, providerLocationId: null };
 }
 
-async function loadRouteScheduleItinerary(
+async function loadProviderRouteItinerary(
   trip: NormalizedProviderTrip,
   locale: string,
 ) {
@@ -198,66 +195,40 @@ async function loadRouteScheduleItinerary(
     return { stops: null, errorCode: null };
   }
 
-  const projectUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!projectUrl || !serviceRoleKey) {
-    return { stops: null, errorCode: "SCHEDULE_LOOKUP_NOT_CONFIGURED" };
-  }
-  const client = createClient(projectUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
+  const catalog = await providerRequest("/api/v3/cache/routes", { method: "GET" }, {
+    routeKey: trip.provider_route_id,
   });
-  const { data: schedulesData, error: schedulesError } = await client
-    .from("provider_route_schedules")
-    .select("id, provider_route_id, direction, service_weekday")
-    .eq("provider_route_id", trip.provider_route_id)
-    .eq("active", true);
-  if (schedulesError) {
-    console.error("Provider schedule lookup failed", schedulesError.code);
-    return { stops: null, errorCode: "SCHEDULE_LOOKUP_FAILED" };
+  const catalogBody = asRecord(catalog.body);
+  if (!catalog.ok || catalogBody?.success !== true) {
+    return { stops: null, errorCode: catalog.errorCode ?? "ALTRANS_INVALID_ROUTE_CATALOG" };
   }
 
-  const schedules = (schedulesData ?? []) as RouteSchedule[];
-  if (schedules.length === 0) {
-    return { stops: null, errorCode: "SCHEDULE_NOT_FOUND" };
-  }
-  const scheduleIds = schedules.map((schedule) => schedule.id);
-  const { data: scheduleStopsData, error: scheduleStopsError } = await client
-    .from("provider_route_schedule_stops")
-    .select("schedule_id, location_id, stop_order, day_offset, departure_time, place")
-    .in("schedule_id", scheduleIds)
-    .order("schedule_id")
-    .order("stop_order");
-  if (scheduleStopsError) {
-    console.error("Provider schedule stops lookup failed", scheduleStopsError.code);
-    return { stops: null, errorCode: "SCHEDULE_LOOKUP_FAILED" };
+  const providerRoute = asArray(catalogBody.routes)
+    .map(asRecord)
+    .find((route) => route?.id != null && String(route.id) === trip.provider_route_id);
+  const navigationKey = providerRoute?.navigation_key;
+  if (typeof navigationKey !== "string" || !navigationKey) {
+    return { stops: null, errorCode: "ALTRANS_ROUTE_NOT_FOUND" };
   }
 
-  const scheduleStops = (scheduleStopsData ?? []) as RouteScheduleStop[];
-  const locationIds = [...new Set(scheduleStops.map((stop) => stop.location_id))];
-  if (locationIds.length === 0) {
-    return { stops: null, errorCode: "SCHEDULE_STOPS_NOT_FOUND" };
-  }
-  const { data: locationsData, error: locationsError } = await client
-    .from("locations")
-    .select("id, provider_location_id, name_uk, name_en, name_it")
-    .in("id", locationIds)
-    .eq("active", true);
-  if (locationsError) {
-    console.error("Provider schedule locations lookup failed", locationsError.code);
-    return { stops: null, errorCode: "SCHEDULE_LOOKUP_FAILED" };
+  const details = await providerRequest("/api/v2/references/route_details_key", {
+    method: "POST",
+    body: JSON.stringify({ key: navigationKey }),
+  }, { routeKey: trip.provider_route_id });
+  const detailsBody = asRecord(details.body);
+  if (!details.ok || detailsBody?.success !== true) {
+    return { stops: null, errorCode: details.errorCode ?? "ALTRANS_INVALID_ROUTE_DETAILS" };
   }
 
-  const locations = (locationsData ?? []) as RouteLocation[];
-  const stops = buildStopsFromRouteSchedule(
-    trip,
-    schedules,
-    scheduleStops,
-    locations,
-    locale,
-  );
+  const providerSchedules = asArray(detailsBody.schedules);
+  if (providerSchedules.length === 0) {
+    return { stops: null, errorCode: "ALTRANS_ROUTE_SCHEDULES_NOT_FOUND" };
+  }
+
+  const stops = buildStopsFromProviderRouteDetails(trip, providerSchedules, locale);
   return {
     stops,
-    errorCode: stops ? null : "SCHEDULE_NOT_MATCHED",
+    errorCode: stops ? null : "ALTRANS_ROUTE_SCHEDULE_NOT_MATCHED",
   };
 }
 
@@ -597,9 +568,9 @@ Deno.serve(async (request) => {
       });
     }
 
-    const scheduleResult = await loadRouteScheduleItinerary(selectedTrip, locale);
-    if (scheduleResult.errorCode) {
-      console.warn("Provider itinerary uses segment endpoints only", scheduleResult.errorCode);
+    const itineraryResult = await loadProviderRouteItinerary(selectedTrip, locale);
+    if (itineraryResult.errorCode) {
+      console.warn("Could not load complete itinerary from AL-TRANS", itineraryResult.errorCode);
     }
     const tripData = { ...selectedTrip };
     delete tripData.provider_route_id;
@@ -608,9 +579,9 @@ Deno.serve(async (request) => {
     delete tripData.segment_count;
     const trip = {
       ...tripData,
-      stops: scheduleResult.stops ?? selectedTrip.stops,
-      stops_source: scheduleResult.stops ? "provider_route_schedule" : "provider_segments",
-      stops_warning: scheduleResult.errorCode,
+      stops: itineraryResult.stops ?? selectedTrip.stops,
+      stops_source: itineraryResult.stops ? "provider_route_details" : "provider_segments",
+      stops_warning: itineraryResult.errorCode,
     };
     return json({
       providerError: false,

@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { BusFront, MapPin, Plus, X } from "lucide-react";
+import { BusFront, Check, MapPin, Plus, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useTheme } from "@/theme";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import {
-  buildStopsFromRouteSchedule,
-  type RouteLocation,
-  type RouteSchedule,
-  type RouteScheduleStop,
-} from "../../supabase/functions/altrans-adapter/route-itinerary";
-import type { NormalizedProviderTrip } from "../../supabase/functions/altrans-adapter/trip-normalization";
+  formatEuropeanDate,
+  formatEuropeanTime,
+  formatTripDuration,
+  getTripDurationMinutes,
+  toIsoDate,
+  timeZoneForCountry,
+} from "@/features/search/trip-formatting";
 import "./BookingPage.css";
 import "./TripRequestCard.css";
 
@@ -141,94 +143,12 @@ function endpointStops(trip: ProviderTrip): ProviderStop[] {
   ];
 }
 
-async function loadScheduledStops(
-  trip: ProviderTrip,
-  fromLocationId: string,
-  toLocationId: string,
-  locale: string,
-): Promise<ProviderStop[] | null> {
-  const { data: routeRows, error: routeError } = await supabase
-    .from("routes")
-    .select("provider_route_id")
-    .eq("from_location_id", fromLocationId)
-    .eq("to_location_id", toLocationId)
-    .eq("active", true)
-    .not("provider_route_id", "is", null);
-  if (routeError) throw new Error(`ROUTE_LOOKUP_FAILED:${routeError.code}`);
-
-  const routeIds = [...new Set((routeRows ?? [])
-    .map((route) => route.provider_route_id)
-    .filter((routeId): routeId is string => typeof routeId === "string" && routeId.length > 0))];
-  if (routeIds.length === 0) return null;
-
-  const { data: scheduleRows, error: scheduleError } = await supabase
-    .from("provider_route_schedules")
-    .select("id, provider_route_id, direction, service_weekday")
-    .in("provider_route_id", routeIds)
-    .eq("active", true);
-  if (scheduleError) throw new Error(`SCHEDULE_LOOKUP_FAILED:${scheduleError.code}`);
-
-  const schedules = (scheduleRows ?? []) as RouteSchedule[];
-  if (schedules.length === 0) return null;
-  const scheduleIds = schedules.map((schedule) => schedule.id);
-  const { data: stopRows, error: stopsError } = await supabase
-    .from("provider_route_schedule_stops")
-    .select("schedule_id, location_id, stop_order, day_offset, departure_time, place")
-    .in("schedule_id", scheduleIds)
-    .order("schedule_id")
-    .order("stop_order");
-  if (stopsError) throw new Error(`SCHEDULE_STOPS_LOOKUP_FAILED:${stopsError.code}`);
-
-  const scheduleStops = (stopRows ?? []) as RouteScheduleStop[];
-  const locationIds = [...new Set(scheduleStops.map((stop) => stop.location_id))];
-  if (locationIds.length === 0) return null;
-  const { data: locationRows, error: locationsError } = await supabase
-    .from("locations")
-    .select("id, provider_location_id, name_uk, name_en, name_it")
-    .in("id", locationIds)
-    .eq("active", true);
-  if (locationsError) throw new Error(`STOP_LOCATIONS_LOOKUP_FAILED:${locationsError.code}`);
-
-  const locations = (locationRows ?? []) as RouteLocation[];
-  const fromLocation = locations.find((location) => location.id === fromLocationId);
-  const toLocation = locations.find((location) => location.id === toLocationId);
-  if (!fromLocation || !toLocation) return null;
-
-  const matchingItineraries = routeIds
-    .map((providerRouteId) => {
-      const normalizedTrip: NormalizedProviderTrip = {
-        ...trip,
-        provider_route_id: providerRouteId,
-        departure_city_id: fromLocation.provider_location_id,
-        arrival_city_id: toLocation.provider_location_id,
-        segment_count: 1,
-        stops: trip.stops ?? [],
-      };
-      return buildStopsFromRouteSchedule(
-        normalizedTrip,
-        schedules,
-        scheduleStops,
-        locations,
-        locale,
-      );
-    })
-    .filter((stops): stops is ProviderStop[] => stops !== null);
-
-  if (matchingItineraries.length === 0) return null;
-  const itinerary = matchingItineraries[0];
-  return matchingItineraries.every((candidate) =>
-    JSON.stringify(candidate) === JSON.stringify(itinerary)
-  )
-    ? itinerary
-    : null;
-}
-
 export function BookingPage() {
   const { t, i18n } = useTranslation();
   const { tokens } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [providerTrip, setProviderTrip] = useState<ProviderTrip | null>(null);
   const [loading, setLoading] = useState(true);
   const [providerLoading, setProviderLoading] = useState(false);
@@ -239,12 +159,14 @@ export function BookingPage() {
   const [stopDetailsWarning, setStopDetailsWarning] = useState("");
   const [showTripDetails, setShowTripDetails] = useState(false);
   const [routeNames, setRouteNames] = useState({ from: "", to: "" });
+  const [routeTimeZones, setRouteTimeZones] = useState({ from: "Europe/Kyiv", to: "Europe/Kyiv" });
   const [selectedTrip, setSelectedTrip] = useState<ProviderTrip | null>(null);
   const [passengers, setPassengers] = useState<Passenger[]>([emptyPassenger()]);
-  const [profileLoadError, setProfileLoadError] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const passengerEditedRef = useRef(false);
+  const bookingDrawerRef = useRef<HTMLElement>(null);
+  const closeDrawerButtonRef = useRef<HTMLButtonElement>(null);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingResult, setBookingResult] = useState<{
     bookingId: string;
@@ -267,6 +189,19 @@ export function BookingPage() {
   const fromId = searchParams.get("fromId")?.trim() ?? "";
   const toId = searchParams.get("toId")?.trim() ?? "";
   const date = searchParams.get("date")?.trim() ?? "";
+  const bookingStep = searchParams.get("step");
+  const isBookingDrawerOpen = bookingStep === "passengers" && selectedTrip !== null;
+  const formattedSearchDate = formatEuropeanDate(date);
+  const providerTripDuration = providerTrip
+    ? getTripDurationMinutes(
+      providerTrip.departure_date,
+      providerTrip.departure_time,
+      routeTimeZones.from,
+      providerTrip.arrival_date,
+      providerTrip.arrival_time,
+      routeTimeZones.to,
+    )
+    : null;
   const pendingTrip = (location.state as { pendingTrip?: unknown } | null)?.pendingTrip;
 
   const bookingReady = Boolean(
@@ -282,6 +217,78 @@ export function BookingPage() {
     !error &&
     !providerError
   );
+
+  const closeBookingDrawer = useCallback(() => {
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete("step");
+    setSearchParams(nextSearchParams, { replace: true });
+    setBookingError("");
+  }, [searchParams, setSearchParams]);
+
+  const openBookingDrawer = (trip: ProviderTrip) => {
+    setSelectedTrip(trip);
+    setBookingResult(null);
+    setBookingError("");
+    setShareMessage(null);
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.set("step", "passengers");
+    setSearchParams(nextSearchParams);
+  };
+
+  useEffect(() => {
+    if (!isBookingDrawerOpen) return;
+
+    const dialog = bookingDrawerRef.current;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const previousOverflow = document.body.style.overflow;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeBookingDrawer();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )];
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+    const focusFrame = window.requestAnimationFrame(() => closeDrawerButtonRef.current?.focus());
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [isBookingDrawerOpen, closeBookingDrawer]);
+
+  useEffect(() => {
+    if (bookingStep === "passengers" && providerTrip && !selectedTrip) {
+      setSelectedTrip(providerTrip);
+    }
+  }, [bookingStep, providerTrip, selectedTrip]);
 
   useEffect(() => {
     let active = true;
@@ -323,7 +330,9 @@ export function BookingPage() {
           .select("full_name,phone")
           .eq("id", user.id)
           .maybeSingle();
-        if (profileError && !cancelled) setProfileLoadError(true);
+        if (profileError && !cancelled) {
+          console.error("Passenger profile prefill failed", profileError.code);
+        }
         if (cancelled || passengerEditedRef.current) return;
 
         const metadata = user.user_metadata ?? {};
@@ -337,8 +346,13 @@ export function BookingPage() {
           email: user.email ?? current[0].email,
           phone: String(profile?.phone || metadata.phone || current[0].phone),
         }, ...current.slice(1)]);
-      } catch {
-        if (!cancelled) setProfileLoadError(true);
+      } catch (caught) {
+        if (!cancelled) {
+          console.error(
+            "Passenger profile prefill failed",
+            caught instanceof Error ? caught.name : "unknown",
+          );
+        }
       }
     };
     void loadPassengerProfile();
@@ -366,7 +380,7 @@ export function BookingPage() {
       try {
         const { data: locations, error: locationError } = await supabase
           .from("locations")
-          .select("id,name_uk,name_en,name_it")
+          .select("id,name_uk,name_en,name_it,country_code")
           .in("id", [fromId, toId])
           .eq("active", true);
         if (locationError) throw locationError;
@@ -386,6 +400,10 @@ export function BookingPage() {
 
         if (!cancelled) {
           setRouteNames({ from: displayName(fromLocation), to: displayName(toLocation) });
+          setRouteTimeZones({
+            from: timeZoneForCountry(fromLocation.country_code),
+            to: timeZoneForCountry(toLocation.country_code),
+          });
         }
       } catch (caught) {
         if (cancelled) return;
@@ -452,45 +470,26 @@ export function BookingPage() {
           return;
         }
 
-        let resolvedTrip = providerTrip;
-        let detailsWarning = "";
-        if (
-          providerTrip.stops_source !== "provider_route_schedule" &&
-          (providerTrip.stops?.length ?? 0) <= 2
-        ) {
-          try {
-            const scheduledStops = await loadScheduledStops(
-              providerTrip,
-              fromId,
-              toId,
-              languageOf(i18n.language),
-            );
-            if (scheduledStops) {
-              resolvedTrip = { ...providerTrip, stops: scheduledStops };
-            } else {
-              resolvedTrip = {
-                ...providerTrip,
-                stops: providerTrip.stops?.length ? providerTrip.stops : endpointStops(providerTrip),
-              };
-              detailsWarning = t("booking.itineraryLimited");
-            }
-          } catch (caught) {
-            console.error(
-              "Route stop lookup failed",
-              caught instanceof Error ? caught.message : "unknown",
-            );
-            resolvedTrip = {
-              ...providerTrip,
-              stops: providerTrip.stops?.length ? providerTrip.stops : endpointStops(providerTrip),
-            };
-            detailsWarning = t("booking.itineraryError");
-          }
-        } else if (!providerTrip.stops?.length) {
-          resolvedTrip = { ...providerTrip, stops: endpointStops(providerTrip) };
-        }
+        const resolvedTrip = {
+          ...providerTrip,
+          stops: providerTrip.stops?.length ? providerTrip.stops : endpointStops(providerTrip),
+        };
+        const resumesBooking = matchesCurrentTrip(pendingTrip, providerTrip);
+        const detailsWarning =
+          providerTrip.stops_source !== "provider_route_details" &&
+            (providerTrip.stops?.length ?? 0) <= 2
+            ? t("booking.itineraryLimited")
+            : "";
         if (!cancelled) {
           setProviderTrip(resolvedTrip);
-          setSelectedTrip(matchesCurrentTrip(pendingTrip, providerTrip) ? resolvedTrip : null);
+          setSelectedTrip(resumesBooking ? resolvedTrip : null);
+          if (resumesBooking) {
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current);
+              next.set("step", "passengers");
+              return next;
+            }, { replace: true });
+          }
           setStopDetailsWarning(detailsWarning);
           setBookingError("");
           setNeedsTripRefresh(false);
@@ -506,7 +505,7 @@ export function BookingPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [fromId, toId, date, pendingTrip, providerSearchRevision, t]);
+  }, [fromId, toId, date, pendingTrip, providerSearchRevision, setSearchParams, t]);
 
   const updatePassenger = (index: number, field: keyof Passenger, value: string) => {
     passengerEditedRef.current = true;
@@ -614,11 +613,13 @@ export function BookingPage() {
         console.error("Booking request failed", error);
         const errorCode = await getFunctionErrorCode(error);
         if (errorCode === "PRICE_CHANGED" || errorCode === "TRIP_UNAVAILABLE") {
-          setBookingError(t(
+          const staleTripMessage = t(
             errorCode === "PRICE_CHANGED" ? "booking.tripPriceChanged" : "booking.tripUnavailable",
-          ));
+          );
           setSelectedTrip(null);
           setProviderTrip(null);
+          closeBookingDrawer();
+          setBookingError(staleTripMessage);
           setProviderSearched(false);
           setNeedsTripRefresh(true);
           return;
@@ -682,7 +683,7 @@ export function BookingPage() {
 <body><article><h1>BUSNET</h1><h2>${escapeHtml(t("booking.ticketTitle"))}</h2>
 <div class="row"><strong>${escapeHtml(t("booking.bookingNumber"))}</strong><span>${escapeHtml(bookingResult.bookingNumber)}</span></div>
 <div class="row"><strong>${escapeHtml(t("booking.route"))}</strong><span>${escapeHtml(routeNames.from)} → ${escapeHtml(routeNames.to)}</span></div>
-<div class="row"><strong>${escapeHtml(t("booking.date"))}</strong><span>${escapeHtml(date)} · ${escapeHtml(selectedTrip.departure_time)} — ${escapeHtml(selectedTrip.arrival_time)}</span></div>
+<div class="row"><strong>${escapeHtml(t("booking.date"))}</strong><span>${escapeHtml(formatEuropeanDate(date))} · ${escapeHtml(formatEuropeanTime(selectedTrip.departure_time))} — ${escapeHtml(formatEuropeanTime(selectedTrip.arrival_time))}</span></div>
 <div class="row"><strong>${escapeHtml(t("booking.passengerDetails"))}</strong><span>${passengerNames}<br>${escapeHtml(passengers[0].email)}<br>${escapeHtml(passengers[0].phone)}</span></div>
 <div class="row"><strong>${escapeHtml(t("booking.carrier"))}</strong><span>${escapeHtml(selectedTrip.carrier)}${selectedTrip.bus_number ? ` · ${escapeHtml(selectedTrip.bus_number)}` : ""}</span></div>
 <div class="row"><strong>${escapeHtml(t("booking.total"))}</strong><span>${escapeHtml(bookingResult.totalAmount)} ${escapeHtml(bookingResult.currency)}</span></div>
@@ -700,7 +701,7 @@ export function BookingPage() {
 
   const shareTicket = async () => {
     if (!bookingResult) return;
-    const text = `${t("booking.bookingNumber")}: ${bookingResult.bookingNumber}\n${routeNames.from} → ${routeNames.to}\n${date} · ${selectedTrip?.departure_time ?? ""}`;
+    const text = `${t("booking.bookingNumber")}: ${bookingResult.bookingNumber}\n${routeNames.from} → ${routeNames.to}\n${formattedSearchDate} · ${formatEuropeanTime(selectedTrip?.departure_time ?? "")}`;
     setShareMessage(null);
     try {
       if (navigator.share) {
@@ -717,22 +718,12 @@ export function BookingPage() {
     }
   };
 
-  const inputStyle = {
-    width: "100%",
-    boxSizing: "border-box" as const,
-    padding: "10px 12px",
-    borderRadius: "10px",
-    border: `1px solid ${tokens.colorBorder}`,
-    background: tokens.colorBgInput,
-    color: tokens.colorText,
-  };
-
   return (
     <section className="booking-page" style={{ color: tokens.colorText }}>
       <h1 className="booking-page__title">{t("booking.title")}</h1>
       {routeNames.from && routeNames.to && (
         <p className="booking-page__route" style={{ color: tokens.colorTextSecondary }}>
-          {routeNames.from} → {routeNames.to} · {date}
+          {routeNames.from} → {routeNames.to} · {formattedSearchDate}
         </p>
       )}
 
@@ -767,7 +758,7 @@ export function BookingPage() {
           <div className="trip-request-card__route" aria-label={t("booking.tripRequestRoute")}>
             <span>{routeNames.from || t("booking.tripRequestFrom")}</span>
             <span>{routeNames.to || t("booking.tripRequestTo")}</span>
-            <time>{date}</time>
+            <time dateTime={date}>{formattedSearchDate}</time>
           </div>
 
           {tripRequestSubmitted ? (
@@ -813,62 +804,104 @@ export function BookingPage() {
           )}
         </div>
       )}
-      {profileLoadError && selectedTrip && (
-        <p role="status" style={{ color: tokens.colorWarning }}>{t("booking.profileLoadError")}</p>
-      )}
-      {selectedTrip && authLoading && <p role="status">{t("booking.checkingAccount")}</p>}
       {!providerLoading && providerTrip && (
-        <div style={{ width: "100%", maxWidth: "760px", display: "grid", gap: "12px" }}>
-          <h2 style={{ fontSize: "1.1rem", margin: "8px 0 0" }}>{t("booking.availableTrips")}</h2>
-          <article style={{ padding: "16px", borderRadius: "14px", border: `2px solid ${tokens.colorBorder}`, background: tokens.colorBgCard, color: tokens.colorText }}>
-            <div className="booking-page__trip-summary" style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
-              <strong>{providerTrip.departure_time} → {providerTrip.arrival_time}</strong>
-              <strong>
+        <div className="booking-page__results">
+          <h2 className="booking-page__section-title">{t("booking.availableTrips")}</h2>
+          <article className="booking-page__trip-card">
+            <div className="booking-page__trip-route">
+              <div className="booking-page__trip-endpoint booking-page__trip-endpoint--departure">
+                <time className="booking-page__trip-date" dateTime={toIsoDate(providerTrip.departure_date)}>
+                  {formatEuropeanDate(providerTrip.departure_date)}
+                </time>
+                <div className="booking-page__trip-stop">
+                  <time className="booking-page__trip-time" dateTime={`${toIsoDate(providerTrip.departure_date) ?? ""}T${providerTrip.departure_time}`}>
+                    {formatEuropeanTime(providerTrip.departure_time)}
+                  </time>
+                  <strong className="booking-page__trip-city">{providerTrip.departure_city}</strong>
+                </div>
+                {providerTrip.departure_place && (
+                  <div className="booking-page__trip-place">{providerTrip.departure_place}</div>
+                )}
+              </div>
+              <div
+                className="booking-page__trip-duration"
+                aria-label={`${t("booking.travelDuration")}: ${formatTripDuration(providerTripDuration)}`}
+              >
+                <span className="booking-page__trip-duration-line" aria-hidden="true" />
+                <span className="booking-page__trip-duration-chip">
+                  <BusFront size={17} aria-hidden="true" />
+                  <time dateTime={providerTripDuration === null ? undefined : `PT${providerTripDuration}M`}>
+                    {formatTripDuration(providerTripDuration)}
+                  </time>
+                </span>
+                <span className="booking-page__trip-duration-line" aria-hidden="true" />
+              </div>
+              <div className="booking-page__trip-endpoint booking-page__trip-endpoint--arrival">
+                <time className="booking-page__trip-date" dateTime={toIsoDate(providerTrip.arrival_date)}>
+                  {formatEuropeanDate(providerTrip.arrival_date)}
+                </time>
+                <div className="booking-page__trip-stop">
+                  <time className="booking-page__trip-time" dateTime={`${toIsoDate(providerTrip.arrival_date) ?? ""}T${providerTrip.arrival_time}`}>
+                    {formatEuropeanTime(providerTrip.arrival_time)}
+                  </time>
+                  <strong className="booking-page__trip-city">{providerTrip.arrival_city}</strong>
+                </div>
+                {providerTrip.arrival_place && (
+                  <div className="booking-page__trip-place">{providerTrip.arrival_place}</div>
+                )}
+              </div>
+              <strong className="booking-page__trip-price">
                 {providerTrip.price == null
                   ? t("booking.priceUnavailable")
                   : `${Number(providerTrip.price)} ${providerTrip.currency}`}
               </strong>
             </div>
-            <div style={{ color: tokens.colorTextSecondary, marginTop: "6px" }}>
+            <div className="booking-page__trip-carrier">
               {providerTrip.carrier}{providerTrip.bus_number ? ` · ${providerTrip.bus_number}` : ""}
             </div>
-            <div className="booking-page__trip-actions" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
+            <div className="booking-page__trip-actions">
               <button
+                className="booking-page__button booking-page__button--secondary"
                 type="button"
                 aria-expanded={showTripDetails}
                 onClick={() => setShowTripDetails((showDetails) => !showDetails)}
-                style={{ padding: "9px 14px", border: `1px solid ${tokens.colorBorder}`, borderRadius: "9px", background: "transparent", color: tokens.colorText, fontWeight: 700, cursor: "pointer" }}
               >
-                {showTripDetails ? t("booking.hideDetails") : t("booking.showDetails")}
+                <span>{showTripDetails ? t("booking.hideDetails") : t("booking.showDetails")}</span>
               </button>
               <button
+                className="booking-page__button booking-page__button--primary"
                 type="button"
-                onClick={() => { setSelectedTrip(providerTrip); setBookingResult(null); setBookingError(""); setShareMessage(null); }}
-                style={{ padding: "9px 14px", border: 0, borderRadius: "9px", background: "#087DFF", color: "#fff", fontWeight: 700, cursor: "pointer" }}
+                onClick={() => openBookingDrawer(providerTrip)}
               >
-                {t("booking.bookTrip")}
+                <span>{t("booking.bookTrip")}</span>
               </button>
             </div>
             {showTripDetails && (
               <>
                 {stopDetailsWarning && (
-                  <p role="status" style={{ margin: "14px 0 0", color: tokens.colorWarning }}>
+                  <p className="booking-page__itinerary-warning" role="status">
                     {stopDetailsWarning}
                   </p>
                 )}
-                <ol style={{ display: "grid", gap: "14px", margin: "18px 0 0", paddingLeft: "24px" }}>
+                <ol className="booking-page__itinerary">
                 {(providerTrip.stops?.length ? providerTrip.stops : endpointStops(providerTrip)).map((stop, index) => (
-                  <li key={`${stop.city}-${index}`} style={{ paddingLeft: "4px" }}>
+                  <li key={`${stop.city}-${index}`} className="booking-page__itinerary-stop">
                     <strong>{stop.city}</strong>
-                    {stop.place && <div style={{ color: tokens.colorTextSecondary }}>{stop.place}</div>}
+                    {stop.place && <div className="booking-page__itinerary-place">{stop.place}</div>}
                     {stop.arrival_time && (
-                      <div style={{ color: tokens.colorTextSecondary }}>
-                        {t("booking.stopArrival")}: {[stop.arrival_date, stop.arrival_time].filter(Boolean).join(" ")}
+                      <div className="booking-page__itinerary-time">
+                        {t("booking.stopArrival")}: {[
+                          stop.arrival_date ? formatEuropeanDate(stop.arrival_date) : null,
+                          formatEuropeanTime(stop.arrival_time),
+                        ].filter(Boolean).join(" ")}
                       </div>
                     )}
                     {stop.departure_time && (
-                      <div style={{ color: tokens.colorTextSecondary }}>
-                        {t("booking.stopDeparture")}: {[stop.departure_date, stop.departure_time].filter(Boolean).join(" ")}
+                      <div className="booking-page__itinerary-time">
+                        {t("booking.stopDeparture")}: {[
+                          stop.departure_date ? formatEuropeanDate(stop.departure_date) : null,
+                          formatEuropeanTime(stop.departure_time),
+                        ].filter(Boolean).join(" ")}
                       </div>
                     )}
                   </li>
@@ -880,108 +913,9 @@ export function BookingPage() {
         </div>
       )}
 
-      {selectedTrip && (
-        <form onSubmit={submitBooking} style={{ width: "100%", maxWidth: "760px", display: "grid", gap: "12px", padding: "18px", borderRadius: "14px", border: `1px solid ${tokens.colorBorder}`, background: tokens.colorBgCard, boxSizing: "border-box" }}>
-          <h2 style={{ fontSize: "1.1rem", margin: 0 }}>{t("booking.passengerDetails")}</h2>
-          {passengers.length > 1 && <p style={{ color: tokens.colorTextSecondary, fontSize: "0.85rem" }}>{t("booking.contactShared")}</p>}
-          {passengers.map((passenger, index) => (
-            <fieldset
-              key={index}
-              style={{
-                display: "grid",
-                gap: "10px",
-                border: 0,
-                borderTop: `1px solid ${tokens.colorBorder}`,
-                paddingTop: "12px",
-              }}
-            >
-              <legend style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "0 8px 0 0", fontSize: "0.9rem", fontWeight: 700 }}>
-                <span>{t("booking.passengerNumber", { number: index + 1 })}</span>
-                {index > 0 && (
-                  <button
-                    type="button"
-                    aria-label={t("booking.removePassenger", { number: index + 1 })}
-                    onClick={() => removePassenger(index)}
-                    style={{ display: "inline-flex", alignItems: "center", gap: "5px", color: tokens.colorTextSecondary, fontSize: "0.8rem" }}
-                  >
-                    <X size={14} aria-hidden="true" />
-                    {t("booking.removePassengerLabel")}
-                  </button>
-                )}
-              </legend>
-              {([
-                ["firstName", "firstName"],
-                ["lastName", "lastName"],
-              ] as const).map(([field, key]) => (
-                <label key={field} style={{ display: "grid", gap: "6px", color: tokens.colorTextSecondary }}>
-                  {t(`booking.${key}`)}
-                  <input
-                    required
-                    type="text"
-                    value={passenger[field]}
-                    onChange={(event) => updatePassenger(index, field, event.target.value)}
-                    style={inputStyle}
-                  />
-                </label>
-              ))}
-              {index === 0 && ([
-                ["email", "email"],
-                ["phone", "phone"],
-              ] as const).map(([field, key]) => (
-                <label key={field} style={{ display: "grid", gap: "6px", color: tokens.colorTextSecondary }}>
-                  {t(`booking.${key}`)}
-                  <input
-                    required
-                    type={field === "email" ? "email" : "tel"}
-                    value={passenger[field]}
-                    onChange={(event) => updatePassenger(index, field, event.target.value)}
-                    style={inputStyle}
-                  />
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <button
-            type="button"
-            disabled={passengers.length >= 9}
-            onClick={addPassenger}
-            style={{
-              display: "inline-flex",
-              width: "fit-content",
-              minHeight: "42px",
-              alignItems: "center",
-              gap: "8px",
-              padding: "0 12px",
-              border: `1px solid ${tokens.colorBorder}`,
-              borderRadius: "10px",
-              color: tokens.colorText,
-              fontWeight: 700,
-              opacity: passengers.length >= 9 ? 0.55 : 1,
-            }}
-          >
-            <Plus size={16} aria-hidden="true" />
-            {t("booking.addPassenger")}
-          </button>
-          <p style={{ color: tokens.colorTextSecondary, fontSize: "0.78rem" }}>{t("booking.passengerLimit")}</p>
-          <button
-            type="submit"
-            disabled={bookingLoading || !bookingReady}
-            style={{
-              padding: "12px",
-              borderRadius: "10px",
-              border: 0,
-              background: "#087DFF",
-              color: "#fff",
-              fontWeight: 700,
-              cursor: bookingLoading || !bookingReady ? "wait" : "pointer",
-            }}
-          >
-            {bookingLoading ? t("booking.bookingLoading") : t("booking.confirmBooking")}
-          </button>
-        </form>
+      {bookingError && !isBookingDrawerOpen && !selectedTrip && (
+        <p role="alert" style={{ color: tokens.colorWarning }}>{bookingError}</p>
       )}
-
-      {bookingError && <p role="alert" style={{ color: tokens.colorWarning }}>{bookingError}</p>}
       {needsTripRefresh && (
         <button
           disabled={loading || providerLoading}
@@ -1000,7 +934,7 @@ export function BookingPage() {
           {t("booking.refreshTripSearch")}
         </button>
       )}
-      {bookingResult && (
+      {bookingResult && !isBookingDrawerOpen && (
         <div role="status" style={{ width: "100%", maxWidth: "760px", padding: "18px", borderRadius: "14px", border: "1px solid #22C55E", background: tokens.colorBgCard, boxSizing: "border-box" }}>
           <strong>{t("booking.bookingCreated")}</strong>
           <p>{t("booking.pendingAdminConfirmation")}</p>
@@ -1044,6 +978,201 @@ export function BookingPage() {
             </p>
           )}
         </div>
+      )}
+      {isBookingDrawerOpen && selectedTrip && createPortal(
+        <div className="booking-drawer__layer">
+          <button
+            type="button"
+            className="booking-drawer__backdrop"
+            aria-label={t("booking.closeBookingDrawer")}
+            onClick={closeBookingDrawer}
+          />
+          <aside
+            ref={bookingDrawerRef}
+            className="booking-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booking-drawer-title"
+            tabIndex={-1}
+          >
+            <header className="booking-drawer__header">
+              <div>
+                <p className="booking-drawer__eyebrow">{t("booking.flowProgress")}</p>
+                <h2 id="booking-drawer-title">
+                  {bookingResult ? t("booking.bookingCreated") : t("booking.passengerDetails")}
+                </h2>
+              </div>
+              <button
+                ref={closeDrawerButtonRef}
+                type="button"
+                className="booking-drawer__close"
+                aria-label={t("booking.closeBookingDrawer")}
+                onClick={closeBookingDrawer}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+
+            <ol className="booking-drawer__progress" aria-label={t("booking.flowProgress")}>
+              <li className="booking-drawer__progress-step booking-drawer__progress-step--complete">
+                <span className="booking-drawer__progress-marker"><Check size={14} aria-hidden="true" /></span>
+                <span>{t("booking.flowTrip")}</span>
+              </li>
+              <li
+                className={`booking-drawer__progress-step ${bookingResult
+                  ? "booking-drawer__progress-step--complete"
+                  : "booking-drawer__progress-step--current"}`}
+                aria-current={bookingResult ? undefined : "step"}
+              >
+                <span className="booking-drawer__progress-marker">
+                  {bookingResult ? <Check size={14} aria-hidden="true" /> : "2"}
+                </span>
+                <span>{t("booking.flowPassengers")}</span>
+              </li>
+              <li
+                className={`booking-drawer__progress-step ${bookingResult
+                  ? "booking-drawer__progress-step--current"
+                  : "booking-drawer__progress-step--pending"}`}
+                aria-current={bookingResult ? "step" : undefined}
+              >
+                <span className="booking-drawer__progress-marker">3</span>
+                <span>{t("booking.flowConfirmation")}</span>
+              </li>
+            </ol>
+
+            <div className="booking-drawer__body">
+              <div className="booking-drawer__trip-summary">
+                <div>
+                  <span>{t("booking.route")}</span>
+                  <strong>{selectedTrip.departure_city} → {selectedTrip.arrival_city}</strong>
+                </div>
+                <div>
+                  <span>{t("booking.date")}</span>
+                  <strong>
+                    {formatEuropeanDate(selectedTrip.departure_date)} · {formatEuropeanTime(selectedTrip.departure_time)}
+                    {" — "}
+                    {formatEuropeanDate(selectedTrip.arrival_date)} · {formatEuropeanTime(selectedTrip.arrival_time)}
+                  </strong>
+                </div>
+                <div>
+                  <span>{t("booking.travelDuration")}</span>
+                  <strong>{formatTripDuration(providerTripDuration)}</strong>
+                </div>
+                <div className="booking-drawer__price-row">
+                  <span>{t("booking.tripPriceLabel")}</span>
+                  <strong className="booking-drawer__price">
+                    {selectedTrip.price == null
+                      ? t("booking.priceUnavailable")
+                      : `${Number(selectedTrip.price)} ${selectedTrip.currency}`}
+                  </strong>
+                </div>
+              </div>
+
+              {bookingResult ? (
+                <div className="booking-drawer__success" role="status" aria-live="polite">
+                  <span className="booking-drawer__success-icon"><Check size={21} aria-hidden="true" /></span>
+                  <h3>{t("booking.bookingCreated")}</h3>
+                  <p>{t("booking.pendingAdminConfirmation")}</p>
+                  <strong>{t("booking.bookingNumber")}: {bookingResult.bookingNumber}</strong>
+                  <strong>{t("booking.total")}: {bookingResult.totalAmount} {bookingResult.currency}</strong>
+                  {selectedTrip.can_book_with_payment_at_boarding && (
+                    <p className="booking-drawer__payment-note">{t("booking.paymentAtBoarding")}</p>
+                  )}
+                  <button
+                    type="button"
+                    className="booking-page__button booking-page__button--primary"
+                    onClick={closeBookingDrawer}
+                  >
+                    <span>{t("booking.closeBookingDrawer")}</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {selectedTrip.can_book_with_payment_at_boarding && (
+                    <p className="booking-drawer__payment-note">{t("booking.paymentAtBoarding")}</p>
+                  )}
+                  {authLoading && <p className="booking-drawer__form-note" role="status">{t("booking.checkingAccount")}</p>}
+                  {bookingError && <p className="booking-drawer__error" role="alert">{bookingError}</p>}
+                  <form className="booking-page__passenger-form" onSubmit={submitBooking}>
+                    <h3 className="booking-page__form-title">{t("booking.passengerDetails")}</h3>
+                    {passengers.length > 1 && <p className="booking-page__form-note">{t("booking.contactShared")}</p>}
+                    {passengers.map((passenger, index) => (
+                      <fieldset
+                        key={index}
+                        className="booking-page__passenger"
+                      >
+                        <legend className="booking-page__passenger-legend">
+                          <span>{t("booking.passengerNumber", { number: index + 1 })}</span>
+                          {index > 0 && (
+                            <button
+                              className="booking-page__remove-passenger"
+                              type="button"
+                              aria-label={t("booking.removePassenger", { number: index + 1 })}
+                              onClick={() => removePassenger(index)}
+                            >
+                              <X size={14} aria-hidden="true" />
+                              {t("booking.removePassengerLabel")}
+                            </button>
+                          )}
+                        </legend>
+                        {([
+                          ["firstName", "firstName"],
+                          ["lastName", "lastName"],
+                        ] as const).map(([field, key]) => (
+                          <label key={field} className="booking-page__field">
+                            {t(`booking.${key}`)}
+                            <input
+                              required
+                              type="text"
+                              value={passenger[field]}
+                              onChange={(event) => updatePassenger(index, field, event.target.value)}
+                              className="booking-page__input"
+                            />
+                          </label>
+                        ))}
+                        {index === 0 && ([
+                          ["email", "email"],
+                          ["phone", "phone"],
+                        ] as const).map(([field, key]) => (
+                          <label key={field} className="booking-page__field">
+                            {t(`booking.${key}`)}
+                            <input
+                              required
+                              type={field === "email" ? "email" : "tel"}
+                              value={passenger[field]}
+                              onChange={(event) => updatePassenger(index, field, event.target.value)}
+                              className="booking-page__input"
+                            />
+                          </label>
+                        ))}
+                      </fieldset>
+                    ))}
+                    <button
+                      className="booking-page__button booking-page__button--secondary booking-page__add-passenger"
+                      type="button"
+                      disabled={passengers.length >= 9}
+                      onClick={addPassenger}
+                    >
+                      <span>
+                        <Plus size={16} aria-hidden="true" />
+                        {t("booking.addPassenger")}
+                      </span>
+                    </button>
+                    <p className="booking-page__form-note">{t("booking.passengerLimit")}</p>
+                    <button
+                      className="booking-page__button booking-page__button--primary booking-page__submit"
+                      type="submit"
+                      disabled={bookingLoading || !bookingReady}
+                    >
+                      <span>{bookingLoading ? t("booking.bookingLoading") : t("booking.confirmBooking")}</span>
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </aside>
+        </div>,
+        document.body,
       )}
     </section>
   );
