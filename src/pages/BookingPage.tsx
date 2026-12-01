@@ -166,6 +166,7 @@ export function BookingPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const passengerEditedRef = useRef(false);
+  const bookingFormInteractionRef = useRef(false);
   const bookingDrawerRef = useRef<HTMLElement>(null);
   const closeDrawerButtonRef = useRef<HTMLButtonElement>(null);
   const [bookingLoading, setBookingLoading] = useState(false);
@@ -227,7 +228,12 @@ export function BookingPage() {
   }, [searchParams, setSearchParams]);
 
   const openBookingDrawer = (trip: ProviderTrip) => {
+    window.busnetMarketing?.track("booking_started", {
+      fromLocationId: fromId,
+      toLocationId: toId,
+    });
     setSelectedTrip(trip);
+    bookingFormInteractionRef.current = false;
     setBookingResult(null);
     setBookingTripDetailsExpanded(false);
     setBookingError("");
@@ -449,6 +455,7 @@ export function BookingPage() {
         });
         if (cancelled) return;
         if (error) {
+          window.busnetMarketing?.track("booking_error", { errorCode: "provider_unavailable" });
           setProviderError(t("booking.providerError"));
           return;
         }
@@ -459,12 +466,18 @@ export function BookingPage() {
           trips?: unknown[];
         } | null;
         if (response?.providerError) {
+          window.busnetMarketing?.track("booking_error", { errorCode: "provider_unavailable" });
           setProviderError(t("booking.providerError"));
           return;
         }
         const providerTrip = response && isProviderTrip(response.trip)
           ? response.trip
           : response?.trips?.find(isProviderTrip) ?? null;
+        window.busnetMarketing?.track("search_results_viewed", {
+          fromLocationId: fromId,
+          toLocationId: toId,
+          resultCount: providerTrip ? 1 : 0,
+        });
         if (!providerTrip) {
           setProviderTrip(null);
           setBookingError("");
@@ -483,6 +496,10 @@ export function BookingPage() {
             ? t("booking.itineraryLimited")
             : "";
         if (!cancelled) {
+          window.busnetMarketing?.track("route_viewed", {
+            fromLocationId: fromId,
+            toLocationId: toId,
+          });
           setProviderTrip(resolvedTrip);
           setSelectedTrip(resumesBooking ? resolvedTrip : null);
           if (resumesBooking) {
@@ -497,7 +514,10 @@ export function BookingPage() {
           setNeedsTripRefresh(false);
         }
       } catch {
-        if (!cancelled) setProviderError(t("booking.providerError"));
+        if (!cancelled) {
+          window.busnetMarketing?.track("booking_error", { errorCode: "provider_unavailable" });
+          setProviderError(t("booking.providerError"));
+        }
       } finally {
         if (!cancelled) {
           setProviderSearched(true);
@@ -565,6 +585,7 @@ export function BookingPage() {
     event.preventDefault();
     if (!selectedTrip) return;
     if (!bookingReady) {
+      window.busnetMarketing?.track("booking_error", { errorCode: "provider_unavailable" });
       setBookingError(error || providerError || t("booking.tripUnavailable"));
       return;
     }
@@ -574,6 +595,7 @@ export function BookingPage() {
       || !contactPassenger.email.trim()
       || !contactPassenger.phone.trim()
     ) {
+      window.busnetMarketing?.track("booking_error", { errorCode: "validation" });
       setBookingError(t("booking.fillPassengerFields"));
       return;
     }
@@ -609,9 +631,11 @@ export function BookingPage() {
             email: contactPassenger.email,
             phone: contactPassenger.phone,
           })),
+          marketingSessionId: window.busnetMarketing?.getSessionId() ?? null,
         },
       });
       if (error) {
+        window.busnetMarketing?.track("booking_error", { errorCode: "booking_failed" });
         console.error("Booking request failed", error);
         const errorCode = await getFunctionErrorCode(error);
         if (errorCode === "PRICE_CHANGED" || errorCode === "TRIP_UNAVAILABLE") {
@@ -633,12 +657,14 @@ export function BookingPage() {
         errorCode?: string;
         bookingId?: string;
         bookingNumber?: string;
+        marketingEventId?: string | null;
         totalAmount?: number;
         currency?: string;
         expiresAt?: string | null;
         claimToken?: string | null;
       };
       if (!response?.bookingNumber) {
+        window.busnetMarketing?.track("booking_error", { errorCode: "booking_failed" });
         setBookingError(
           response?.errorCode === "TRIP_UNAVAILABLE"
             ? t("booking.tripUnavailable")
@@ -648,6 +674,7 @@ export function BookingPage() {
         );
         return;
       }
+      window.busnetMarketing?.bookingCreated(response.marketingEventId);
       setBookingResult({
         bookingId: response.bookingId ?? "",
         bookingNumber: response.bookingNumber,
@@ -669,6 +696,7 @@ export function BookingPage() {
       }
     } catch (caught) {
       console.error("Booking request failed", caught);
+      window.busnetMarketing?.track("booking_error", { errorCode: "network" });
       setBookingError(t("booking.bookingError"));
     } finally {
       setBookingLoading(false);
@@ -1135,7 +1163,15 @@ export function BookingPage() {
                   )}
                   {authLoading && <p className="booking-drawer__form-note" role="status">{t("booking.checkingAccount")}</p>}
                   {bookingError && <p className="booking-drawer__error" role="alert">{bookingError}</p>}
-                  <form className="booking-page__passenger-form" onSubmit={submitBooking}>
+                  <form
+                    className="booking-page__passenger-form"
+                    onChangeCapture={() => {
+                      if (bookingFormInteractionRef.current) return;
+                      bookingFormInteractionRef.current = true;
+                      window.busnetMarketing?.track("booking_form_interaction", { pagePath: "/booking" });
+                    }}
+                    onSubmit={submitBooking}
+                  >
                     {passengers.length > 1 && <p className="booking-page__form-note">{t("booking.contactShared")}</p>}
                     {passengers.map((passenger, index) => (
                       <fieldset

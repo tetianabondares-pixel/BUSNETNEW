@@ -388,7 +388,8 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
 
 .admin-dashboard__stats article:hover {
   transform: translateY(-3px);
-  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.08);
+  border-color: rgba(236, 72, 153, 0.6);
+  box-shadow: 0 12px 32px rgba(236, 72, 153, 0.18);
 }
 
 .admin-dashboard__stats article > span {
@@ -400,8 +401,8 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   height: 36px;
   place-items: center;
   border-radius: 10px;
-  background: #edf5ff;
-  color: #087dff;
+  background: rgba(236, 72, 153, 0.12);
+  color: #c21867;
   transition: transform 200ms ease, background-color 200ms ease, color 200ms ease;
 }
 
@@ -432,6 +433,7 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   right: 0;
   height: 3px;
   opacity: 0.85;
+  background: linear-gradient(90deg, #db2777, #ff6ad5);
   transition: height 200ms ease, opacity 200ms ease;
 }
 
@@ -440,13 +442,6 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   opacity: 1;
 }
 
-.admin-dashboard__stat-bar.is-blue { background: linear-gradient(90deg, #0284c7, #38bdf8); }
-.admin-dashboard__stat-bar.is-emerald { background: linear-gradient(90deg, #059669, #34d399); }
-.admin-dashboard__stat-bar.is-amber { background: linear-gradient(90deg, #d97706, #fbbf24); }
-.admin-dashboard__stat-bar.is-rose { background: linear-gradient(90deg, #e11d48, #fb7185); }
-.admin-dashboard__stat-bar.is-purple { background: linear-gradient(90deg, #7c3aed, #c084fc); }
-.admin-dashboard__stat-bar.is-cyan { background: linear-gradient(90deg, #0891b2, #22d3ee); }
-
 /* Dark mode specific enhancements for stat cards */
 html[data-theme="dark"] .admin-dashboard__stats article {
   border-color: #1a2a40;
@@ -454,42 +449,15 @@ html[data-theme="dark"] .admin-dashboard__stats article {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-blue:hover {
-  border-color: rgba(56, 189, 248, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(56, 189, 248, 0.25), inset 0 0 16px rgba(56, 189, 248, 0.05);
+html[data-theme="dark"] .admin-dashboard__stats article:hover {
+  border-color: rgba(255, 106, 213, 0.7);
+  box-shadow: 0 12px 36px -8px rgba(236, 72, 153, 0.35), inset 0 0 16px rgba(236, 72, 153, 0.08);
 }
 
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-emerald:hover {
-  border-color: rgba(52, 211, 153, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(16, 185, 129, 0.25), inset 0 0 16px rgba(16, 185, 129, 0.05);
+html[data-theme="dark"] .admin-dashboard__stats article > span {
+  background: rgba(236, 72, 153, 0.16);
+  color: #ff6ad5;
 }
-
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-amber:hover {
-  border-color: rgba(251, 191, 36, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(245, 158, 11, 0.25), inset 0 0 16px rgba(245, 158, 11, 0.05);
-}
-
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-rose:hover {
-  border-color: rgba(251, 113, 133, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(244, 63, 94, 0.25), inset 0 0 16px rgba(244, 63, 94, 0.05);
-}
-
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-purple:hover {
-  border-color: rgba(192, 132, 252, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(168, 85, 247, 0.25), inset 0 0 16px rgba(168, 85, 247, 0.05);
-}
-
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-cyan:hover {
-  border-color: rgba(34, 211, 238, 0.6);
-  box-shadow: 0 12px 36px -8px rgba(6, 182, 212, 0.25), inset 0 0 16px rgba(6, 182, 212, 0.05);
-}
-
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-blue > span { background: rgba(56, 189, 248, 0.12); color: #38bdf8; }
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-emerald > span { background: rgba(16, 185, 129, 0.12); color: #34d399; }
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-amber > span { background: rgba(245, 158, 11, 0.12); color: #fbbf24; }
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-rose > span { background: rgba(244, 63, 94, 0.12); color: #fb7185; }
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-purple > span { background: rgba(168, 85, 247, 0.12); color: #c084fc; }
-html[data-theme="dark"] .admin-dashboard__stats article.is-neon-cyan > span { background: rgba(6, 182, 212, 0.12); color: #22d3ee; }
 
 /* -------------------------------------------------------------
    NEON OVERVIEW CHARTS & TELEMETRY
@@ -1645,7 +1613,6 @@ html[data-theme="dark"] .admin-dashboard__sync-message {
 
 html[data-theme="dark"] .admin-dashboard__sidebar nav button:hover,
 html[data-theme="dark"] .admin-dashboard__sidebar nav button.is-active,
-html[data-theme="dark"] .admin-dashboard__stats article > span,
 html[data-theme="dark"] .admin-dashboard__catalog-icon {
   background: #10243a;
   color: #38bdf8;
@@ -5856,7 +5823,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     right: auto !important;
     width: 48px;
     height: 48px;
-    z-index: 75;
+    z-index: 86;
   }
 
   .busnet-ai-robot__greeting {
@@ -5865,8 +5832,27 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
 
   .busnet-ai-robot.is-docking {
     z-index: 120;
-    pointer-events: none;
+    animation: busi-dock-fade .68s ease-in forwards;
     transition: transform .68s cubic-bezier(.18, .72, .24, 1);
+  }
+
+  .busnet-ai-robot.is-undocking {
+    z-index: 120;
+    pointer-events: none;
+  }
+
+  .busnet-ai-robot.is-undock-launching .busnet-ai-robot__button {
+    animation: busi-undock-launch 260ms cubic-bezier(.2, .8, .25, 1) both;
+  }
+
+  @keyframes busi-undock-launch {
+    0% { opacity: .5; transform: scale(.42); }
+    68% { opacity: 1; transform: scale(1.08); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  @keyframes busi-dock-fade {
+    to { opacity: 0; }
   }
 
   .busnet-ai-robot.is-panel-open {
@@ -5887,7 +5873,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     max-height: min(520px, 82dvh) !important;
     margin: 0 !important;
     border-radius: 20px !important;
-    z-index: 92 !important;
+    z-index: 94 !important;
     overflow-y: auto !important;
     animation: busnet-hub-open 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
@@ -5914,13 +5900,11 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: rgba(16, 24, 40, 0.34);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
+    background: rgba(16, 24, 40, 0.28);
   }
 
   html[data-theme="dark"] .busnet-hub__mobile-backdrop {
-    background: rgba(2, 8, 18, 0.68);
+    background: rgba(2, 8, 18, 0.42);
   }
 
   /* 7. Bottom Navigation Bar */
@@ -6003,6 +5987,44 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     box-shadow: 0 0 6px #f43f5e;
   }
 
+  .admin-dashboard__bottom-nav-plus {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    justify-self: center;
+    place-items: center;
+    padding: 3px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .admin-dashboard__bottom-nav-plus img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .admin-dashboard__bottom-nav-plus img.is-spinning {
+    animation: admin-bottom-plus-spin 550ms ease-in-out;
+  }
+
+  .admin-dashboard__bottom-nav-plus:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+    border-radius: 12px;
+  }
+
+  .admin-dashboard__bottom-nav-plus:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  @keyframes admin-bottom-plus-spin {
+    to { transform: rotate(360deg); }
+  }
+
   .admin-dashboard__bottom-nav-busi-circle {
     width: 30px;
     height: 30px;
@@ -6014,6 +6036,12 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
     margin-bottom: 1px;
     transition: all 180ms ease;
+  }
+
+  .admin-dashboard__bottom-nav-item--busi {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .admin-dashboard__bottom-nav-item--busi.is-active .admin-dashboard__bottom-nav-busi-circle {
@@ -6780,8 +6808,18 @@ html[data-theme="dark"] .admin-dashboard__provider-log-history > li {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .busnet-ai-robot.is-docking {
+  .admin-dashboard__bottom-nav-plus img.is-spinning {
+    animation-duration: .01ms;
+  }
+
+  .busnet-ai-robot.is-docking,
+  .busnet-ai-robot.is-undocking {
     transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+
+  .busnet-ai-robot.is-undock-launching .busnet-ai-robot__button {
+    animation-duration: .01ms !important;
   }
 
   .admin-dashboard__bottom-nav-item--busi.is-docked .admin-dashboard__bottom-nav-busi-circle {

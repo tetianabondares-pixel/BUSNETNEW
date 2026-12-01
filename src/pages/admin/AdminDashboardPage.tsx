@@ -35,7 +35,6 @@ import {
   Moon,
   Pencil,
   Phone,
-  Plus,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -77,8 +76,8 @@ import { BlogAdminRouteGuard } from "@/features/blog/BlogAdminRouteGuard";
 import { SupabaseBlogRepository } from "@/features/blog/supabase-blog-repository";
 import "./AdminDashboardPage.css";
 
-type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings";
-type AdminRole = "super_admin" | "admin" | "content_manager" | "support" | "provider_operator";
+type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings" | "marketing";
+type AdminRole = "super_admin" | "admin" | "content_manager" | "support" | "provider_operator" | "marketing_analyst";
 type DataSection = "stats" | "bookings" | "passengers" | "cancellations" | "providerLogs" | "routes" | "locations" | "popularRoutes" | "publicContent" | "auditLogs" | "settings" | "notifications";
 type BookingCategory = "all" | "attention" | "upcoming" | "completed" | "cancelled";
 type ProviderLogFilter = "all" | "success" | "errors";
@@ -95,14 +94,16 @@ const ADMIN_PATHS: Record<string, Tab> = {
   "/admin/blog": "blog",
   "/admin/audit": "audit",
   "/admin/settings": "settings",
+  "/admin/marketing": "marketing",
 };
 
 const ROLE_TABS: Record<AdminRole, Tab[]> = {
-  super_admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings"],
-  admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings"],
+  super_admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
+  admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
   content_manager: ["locations", "popular", "content", "blog"],
   support: ["overview", "bookings", "passengers", "cancellations", "audit"],
   provider_operator: ["catalog", "routes", "locations"],
+  marketing_analyst: ["marketing"],
 };
 
 const TAB_PATHS: Record<Tab, string> = {
@@ -118,6 +119,7 @@ const TAB_PATHS: Record<Tab, string> = {
   blog: "/admin/blog",
   audit: "/admin/audit",
   settings: "/admin/settings",
+  marketing: "/admin/marketing",
 };
 
 type CancellationRow = {
@@ -350,10 +352,12 @@ type AgentWorkspaceTab = "tasks" | "reports" | "activity" | "capabilities" | "kn
 function getRobotPositionBounds(width: number, height: number) {
   const mobile = width <= 900;
   const size = mobile ? 48 : 88;
+  const margin = mobile ? 0 : 16;
   return {
     size,
-    maxX: Math.max(16, width - size - 16),
-    maxY: Math.max(16, height - size - (mobile ? 108 : 16)),
+    margin,
+    maxX: Math.max(margin, width - size - margin),
+    maxY: Math.max(margin, height - size - margin),
   };
 }
 
@@ -741,7 +745,7 @@ export function AdminDashboardPage() {
       x: typeof window === "undefined"
         ? 20
         : Math.min(window.innerWidth > 680 ? 280 : 20, bounds.maxX),
-      y: typeof window === "undefined" ? 120 : bounds.maxY,
+      y: typeof window === "undefined" ? 120 : Math.max(bounds.margin, bounds.maxY - (window.innerWidth <= 900 ? 108 : 0)),
     };
     if (typeof window === "undefined") return fallback;
     try {
@@ -752,8 +756,8 @@ export function AdminDashboardPage() {
       const position = value as { x?: number; y?: number };
       if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return fallback;
       return {
-        x: Math.min(Math.max(Number(position.x), 16), bounds.maxX),
-        y: Math.min(Math.max(Number(position.y), 16), bounds.maxY),
+        x: Math.min(Math.max(Number(position.x), bounds.margin), bounds.maxX),
+        y: Math.min(Math.max(Number(position.y), bounds.margin), bounds.maxY),
       };
     } catch {
       return fallback;
@@ -763,6 +767,8 @@ export function AdminDashboardPage() {
   const [busiDocked, setBusiDocked] = useState(false);
   const [busiDocking, setBusiDocking] = useState(false);
   const [busiDockOffset, setBusiDockOffset] = useState({ x: 0, y: 0 });
+  const [busiUndockDragging, setBusiUndockDragging] = useState(false);
+  const [busiUndockAnimating, setBusiUndockAnimating] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches,
   );
@@ -791,6 +797,7 @@ export function AdminDashboardPage() {
   const agentWorkingRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [blogButtonSpinning, setBlogButtonSpinning] = useState(false);
   const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
 
   // Mobile Touch Gestures
@@ -814,8 +821,8 @@ export function AdminDashboardPage() {
     const clampRobotPosition = () => {
       const bounds = getRobotPositionBounds(window.innerWidth, window.innerHeight);
       setRobotPosition((position) => ({
-        x: Math.min(Math.max(position.x, 16), bounds.maxX),
-        y: Math.min(Math.max(position.y, 16), bounds.maxY),
+        x: Math.min(Math.max(position.x, bounds.margin), bounds.maxX),
+        y: Math.min(Math.max(position.y, bounds.margin), bounds.maxY),
       }));
     };
     window.addEventListener("resize", clampRobotPosition);
@@ -849,10 +856,6 @@ export function AdminDashboardPage() {
   }, [mobileMenuOpen, hubOpen, busiProfilePeekOpen, isMobileViewport]);
 
   const toggleBusiMobile = () => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-      busiProfilePeekTimerRef.current = null;
-    }
     setRobotGreetingOpen(false);
     if (hubOpen) {
       setHubOpen(false);
@@ -871,12 +874,49 @@ export function AdminDashboardPage() {
   const robotDragStartRef = useRef<{ x: number; y: number } | null>(null);
   const robotDragRef = useRef(false);
   const robotMovedRef = useRef(false);
+  const busiBottomNavDragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const busiBottomNavDragActiveRef = useRef(false);
+  const busiBottomNavDragMovedRef = useRef(false);
+  const busiBottomNavPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const busiBottomNavPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const busiBottomNavHoldTimerRef = useRef<number | null>(null);
+  const busiUndockAnimationTimerRef = useRef<number | null>(null);
   const robotDockTimerRef = useRef<number | null>(null);
   const robotDockCompleteTimerRef = useRef<number | null>(null);
   const robotDockTriggeredRef = useRef(false);
+  const robotDockPointerIdRef = useRef<number | null>(null);
   useEffect(() => () => {
     if (robotDockTimerRef.current !== null) window.clearTimeout(robotDockTimerRef.current);
     if (robotDockCompleteTimerRef.current !== null) window.clearTimeout(robotDockCompleteTimerRef.current);
+    if (busiBottomNavHoldTimerRef.current !== null) window.clearTimeout(busiBottomNavHoldTimerRef.current);
+    if (busiUndockAnimationTimerRef.current !== null) window.clearTimeout(busiUndockAnimationTimerRef.current);
+  }, []);
+  useEffect(() => {
+    let clearTimer: number | null = null;
+    const finishDockPointer = (event: PointerEvent) => {
+      if (event.pointerId !== robotDockPointerIdRef.current) return;
+      clearTimer = window.setTimeout(() => {
+        robotDockPointerIdRef.current = null;
+        robotDockTriggeredRef.current = false;
+        clearTimer = null;
+      }, 0);
+    };
+    const preventDockClick = (event: MouseEvent) => {
+      if (robotDockPointerIdRef.current === null || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      robotDockPointerIdRef.current = null;
+      robotDockTriggeredRef.current = false;
+    };
+    document.addEventListener("pointerup", finishDockPointer, true);
+    document.addEventListener("pointercancel", finishDockPointer, true);
+    document.addEventListener("click", preventDockClick, true);
+    return () => {
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      document.removeEventListener("pointerup", finishDockPointer, true);
+      document.removeEventListener("pointercancel", finishDockPointer, true);
+      document.removeEventListener("click", preventDockClick, true);
+    };
   }, []);
   useEffect(() => {
     const modalOpen = isMobileViewport && (hubOpen || busiProfilePeekOpen);
@@ -933,17 +973,19 @@ export function AdminDashboardPage() {
   const getRobotPositionFromPointer = (x: number, y: number) => {
     const bounds = getRobotPositionBounds(window.innerWidth, window.innerHeight);
     return {
-      x: Math.min(Math.max(x - bounds.size / 2, 16), bounds.maxX),
-      y: Math.min(Math.max(y - bounds.size / 2, 16), bounds.maxY),
+      x: Math.min(Math.max(x - bounds.size / 2, bounds.margin), bounds.maxX),
+      y: Math.min(Math.max(y - bounds.size / 2, bounds.margin), bounds.maxY),
     };
   };
-  const robotGreetingTimerRef = useRef<number | null>(null);
-  const busiProfilePeekTimerRef = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
+  const persistRobotPosition = (position: { x: number; y: number }) => {
+    try {
+      window.localStorage.setItem("busnet_ai_robot_position", JSON.stringify(position));
+    } catch (error) {
+      console.error("Could not save BUSNET AI position", error);
+      setActionMessage(t("admin.actionFailed"));
     }
-  }, []);
+  };
+  const robotGreetingTimerRef = useRef<number | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<BookingRow | null>(null);
   const [bookingEditing, setBookingEditing] = useState(false);
 
@@ -1026,6 +1068,15 @@ export function AdminDashboardPage() {
     motionPreference.addEventListener("change", updateMotionPreference);
     return () => motionPreference.removeEventListener("change", updateMotionPreference);
   }, []);
+
+  useEffect(() => {
+    if (!blogButtonSpinning) return;
+    const timer = window.setTimeout(() => {
+      setBlogButtonSpinning(false);
+      navigate(TAB_PATHS.blog);
+    }, prefersReducedMotion ? 0 : 550);
+    return () => window.clearTimeout(timer);
+  }, [blogButtonSpinning, navigate, prefersReducedMotion]);
 
   useEffect(() => {
     const preferences = robotPreferencesOnLoadRef.current;
@@ -1783,10 +1834,6 @@ export function AdminDashboardPage() {
   };
 
   const openBusiPanel = (mode: RobotPanelMode) => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-      busiProfilePeekTimerRef.current = null;
-    }
     setBusiProfilePeekOpen(false);
     setRobotPanelMode(mode);
     setHubOpen(true);
@@ -1803,40 +1850,11 @@ export function AdminDashboardPage() {
   };
 
   const showBusiProfilePeek = () => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-      busiProfilePeekTimerRef.current = null;
-    }
     setBusiProfilePeekOpen(true);
     void busiProfileData.ensureLoaded();
   };
 
-  const openBusiProfilePeek = (delay = 220) => {
-    if (hubOpen) return;
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-    }
-    busiProfilePeekTimerRef.current = window.setTimeout(() => {
-      busiProfilePeekTimerRef.current = null;
-      showBusiProfilePeek();
-    }, delay);
-  };
-
-  const closeBusiProfilePeek = () => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-    }
-    busiProfilePeekTimerRef.current = window.setTimeout(() => {
-      setBusiProfilePeekOpen(false);
-      busiProfilePeekTimerRef.current = null;
-    }, 260);
-  };
-
   const closeBusiProfilePeekNow = () => {
-    if (busiProfilePeekTimerRef.current !== null) {
-      window.clearTimeout(busiProfilePeekTimerRef.current);
-      busiProfilePeekTimerRef.current = null;
-    }
     setBusiProfilePeekOpen(false);
   };
 
@@ -2748,6 +2766,7 @@ export function AdminDashboardPage() {
     { id: "blog", label: blogLabels[blogLocale].sectionTitle, icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
     { id: "audit", label: t("admin.tabs.audit"), icon: Users, roles: ["super_admin", "admin", "support"] },
     { id: "settings", label: t("admin.tabs.settings"), icon: Settings, roles: ["super_admin", "admin"] },
+    { id: "marketing", label: "Маркетинг та аналітика", icon: Activity, roles: ["super_admin", "admin", "marketing_analyst"] },
   ];
   const navItems = allNavItems.filter((item) => item.roles.includes(role as AdminRole));
   const unreadNotificationCount = notifications.filter((item) => !item.read_at).length;
@@ -3394,7 +3413,7 @@ export function AdminDashboardPage() {
                           )
                         )}
                         {agentWorkspaceTab === "capabilities" && (
-                          <AssistantCapabilitiesPanel role={role} />
+                          role !== "marketing_analyst" && <AssistantCapabilitiesPanel role={role} />
                         )}
                         {agentWorkspaceTab === "knowledge" && <KnowledgeCenterPanel role={role} />}
 
@@ -4536,30 +4555,18 @@ export function AdminDashboardPage() {
               robotPreferences.animated ? "is-animated" : "",
               hubOpen || busiProfilePeekOpen ? "is-panel-open" : "",
               busiDocking ? "is-docking" : "",
+              busiUndockDragging || busiUndockAnimating ? "is-undocking" : "",
+              busiUndockAnimating ? "is-undock-launching" : "",
             ].filter(Boolean).join(" ")}
             style={{
               left: robotPosition.x,
               top: robotPosition.y,
               transform: busiDocking
-                ? `translate3d(${busiDockOffset.x}px, ${busiDockOffset.y}px, 0) scale(.625)`
+                ? `translate3d(${busiDockOffset.x}px, ${busiDockOffset.y}px, 0)`
                 : undefined,
-            }}
-            onPointerEnter={(event) => {
-              if (event.pointerType === "mouse") openBusiProfilePeek();
-            }}
-            onPointerLeave={(event) => {
-              if (event.pointerType !== "mouse") return;
-              const nextTarget = event.relatedTarget;
-              if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-                closeBusiProfilePeek();
-              }
             }}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
-                if (busiProfilePeekTimerRef.current !== null) {
-                  window.clearTimeout(busiProfilePeekTimerRef.current);
-                  busiProfilePeekTimerRef.current = null;
-                }
                 setBusiProfilePeekOpen(false);
               }
             }}
@@ -4578,7 +4585,9 @@ export function AdminDashboardPage() {
               aria-controls={hubOpen ? "busi-center-panel" : busiProfilePeekOpen ? "busi-profile-peek-card" : undefined}
               title="BUSI — AI-асистент BUSNET"
               onPointerDown={(event) => {
+                if (busiDocking) return;
                 robotDockTriggeredRef.current = false;
+                const pointerId = event.pointerId;
                 robotDragStartRef.current = { x: event.clientX, y: event.clientY };
                 if (isMobileViewport) {
                   const robotElement = event.currentTarget.parentElement;
@@ -4596,6 +4605,7 @@ export function AdminDashboardPage() {
                       y: targetRect.top + targetRect.height / 2 - (robotRect.top + robotRect.height / 2),
                     });
                     robotDockTriggeredRef.current = true;
+                    robotDockPointerIdRef.current = pointerId;
                     robotDragRef.current = false;
                     setBusiDocking(true);
                     robotDockCompleteTimerRef.current = window.setTimeout(() => {
@@ -4632,18 +4642,10 @@ export function AdminDashboardPage() {
                 robotDragStartRef.current = null;
                 if (!robotDragRef.current) return;
                 robotDragRef.current = false;
-                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                  event.currentTarget.releasePointerCapture(event.pointerId);
-                }
                 if (!robotMovedRef.current) return;
                 const finalPosition = getRobotPositionFromPointer(event.clientX, event.clientY);
                 setRobotPosition(finalPosition);
-                try {
-                  window.localStorage.setItem("busnet_ai_robot_position", JSON.stringify(finalPosition));
-                } catch (error) {
-                  console.error("Could not save BUSNET AI position", error);
-                  setActionMessage(t("admin.actionFailed"));
-                }
+                persistRobotPosition(finalPosition);
               }}
               onPointerCancel={() => {
                 if (robotDockTimerRef.current !== null) {
@@ -4740,6 +4742,19 @@ export function AdminDashboardPage() {
               </div>
             )}
           </div>
+        )}
+        {robotPreferences.enabled && busiDocked && isMobileViewport && busiProfilePeekOpen && !hubOpen && (
+          <BusiProfilePeek
+            data={busiProfileData}
+            busy={agentWorking || agentChatPending}
+            lastRequestFailed={agentLastRequestFailed}
+            onClose={closeBusiProfilePeekNow}
+            onOpenProfile={openBusiProfile}
+            onOpenQuickActions={() => openBusiPanel("quick-actions")}
+            onOpenWorkspace={openBusiWorkspace}
+            onOpenChat={() => openBusiPanel("chat")}
+            isModal
+          />
         )}
         {selectedBooking && (
           <div className="admin-dashboard__modal-backdrop" role="presentation" onMouseDown={(event) => {
@@ -5003,16 +5018,27 @@ export function AdminDashboardPage() {
 
         <button
           type="button"
-          className={`admin-dashboard__bottom-nav-item${tab === "passengers" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          className="admin-dashboard__bottom-nav-plus"
+          aria-label={blogLabels[blogLocale].sectionTitle}
+          aria-current={tab === "blog" ? "page" : undefined}
+          disabled={!role || !ROLE_TABS[role].includes("blog")}
           onClick={() => {
+            if (blogButtonSpinning) return;
             setMobileMenuOpen(false);
             setHubOpen(false);
             setBusiProfilePeekOpen(false);
-            navigate(TAB_PATHS.passengers);
+            if (prefersReducedMotion) {
+              navigate(TAB_PATHS.blog);
+            } else {
+              setBlogButtonSpinning(true);
+            }
           }}
         >
-          <Users size={20} />
-          <span>{t("admin.tabs.passengers")}</span>
+          <img
+            className={blogButtonSpinning ? "is-spinning" : undefined}
+            src="/images/neon-cyber-plus.png"
+            alt=""
+          />
         </button>
 
         <button
@@ -5025,12 +5051,107 @@ export function AdminDashboardPage() {
             robotPreferences.enabled && isMobileViewport && busiDocked ? "is-docked" : "",
           ].filter(Boolean).join(" ")}
           onClick={() => {
+            if (busiBottomNavDragMovedRef.current) {
+              busiBottomNavDragMovedRef.current = false;
+              return;
+            }
             setMobileMenuOpen(false);
             toggleBusiMobile();
           }}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || !robotPreferences.enabled || !isMobileViewport || !busiDocked) return;
+            busiBottomNavDragStartRef.current = { x: event.clientX, y: event.clientY };
+            busiBottomNavPointerRef.current = { x: event.clientX, y: event.clientY };
+            busiBottomNavDragActiveRef.current = false;
+            busiBottomNavDragMovedRef.current = false;
+            busiBottomNavPositionRef.current = null;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            busiBottomNavHoldTimerRef.current = window.setTimeout(() => {
+              busiBottomNavHoldTimerRef.current = null;
+              const pointer = busiBottomNavPointerRef.current;
+              if (!pointer) return;
+              busiBottomNavDragActiveRef.current = true;
+              busiBottomNavDragMovedRef.current = true;
+              const position = getRobotPositionFromPointer(pointer.x, pointer.y);
+              busiBottomNavPositionRef.current = position;
+              setRobotPosition(position);
+              setBusiUndockDragging(true);
+              setBusiUndockAnimating(true);
+              if (busiUndockAnimationTimerRef.current !== null) {
+                window.clearTimeout(busiUndockAnimationTimerRef.current);
+              }
+              busiUndockAnimationTimerRef.current = window.setTimeout(() => {
+                busiUndockAnimationTimerRef.current = null;
+                setBusiUndockAnimating(false);
+              }, 260);
+              setHubOpen(false);
+              setBusiProfilePeekOpen(false);
+              setMobileMenuOpen(false);
+              setRobotGreetingOpen(false);
+              setBusiDocked(false);
+              if (typeof navigator.vibrate === "function") navigator.vibrate(35);
+            }, 450);
+          }}
+          onPointerMove={(event) => {
+            const start = busiBottomNavDragStartRef.current;
+            if (!start || (!busiBottomNavDragActiveRef.current && !busiDocked)) return;
+            busiBottomNavPointerRef.current = { x: event.clientX, y: event.clientY };
+            if (!busiBottomNavDragActiveRef.current) {
+              if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+                if (busiBottomNavHoldTimerRef.current !== null) {
+                  window.clearTimeout(busiBottomNavHoldTimerRef.current);
+                  busiBottomNavHoldTimerRef.current = null;
+                }
+                busiBottomNavDragMovedRef.current = true;
+              }
+              return;
+            }
+            const position = getRobotPositionFromPointer(event.clientX, event.clientY);
+            busiBottomNavPositionRef.current = position;
+            setRobotPosition(position);
+          }}
+          onPointerUp={(event) => {
+            if (busiBottomNavHoldTimerRef.current !== null) {
+              window.clearTimeout(busiBottomNavHoldTimerRef.current);
+              busiBottomNavHoldTimerRef.current = null;
+            }
+            if (busiBottomNavDragActiveRef.current) {
+              const position = getRobotPositionFromPointer(event.clientX, event.clientY);
+              setRobotPosition(position);
+              setBusiUndockDragging(false);
+              persistRobotPosition(position);
+              window.setTimeout(() => {
+                busiBottomNavDragMovedRef.current = false;
+              }, 0);
+            }
+            busiBottomNavDragStartRef.current = null;
+            busiBottomNavDragActiveRef.current = false;
+            busiBottomNavPositionRef.current = null;
+            busiBottomNavPointerRef.current = null;
+          }}
+          onPointerCancel={() => {
+            if (busiBottomNavHoldTimerRef.current !== null) {
+              window.clearTimeout(busiBottomNavHoldTimerRef.current);
+              busiBottomNavHoldTimerRef.current = null;
+            }
+            if (busiBottomNavDragActiveRef.current) {
+              if (busiBottomNavPositionRef.current) {
+                persistRobotPosition(busiBottomNavPositionRef.current);
+              }
+              setBusiUndockDragging(false);
+            }
+            busiBottomNavDragStartRef.current = null;
+            busiBottomNavDragActiveRef.current = false;
+            busiBottomNavDragMovedRef.current = false;
+            busiBottomNavPositionRef.current = null;
+            busiBottomNavPointerRef.current = null;
+          }}
+          onContextMenu={(event) => {
+            if (busiDocked || busiBottomNavDragActiveRef.current) event.preventDefault();
+          }}
         >
           <div className="admin-dashboard__bottom-nav-busi-circle" ref={busiBottomNavTargetRef}>
-            <img src="/images/busnet-ai-assistant-robot.png" alt="" width={22} height={22} />
+            <img src="/images/busnet-ai-assistant-robot.png" alt="" width={22} height={22} draggable={false} />
           </div>
           <span>BUSI</span>
         </button>
@@ -5038,14 +5159,15 @@ export function AdminDashboardPage() {
         <button
           type="button"
           className={`admin-dashboard__bottom-nav-item${mobileMenuOpen ? " is-active" : ""}`}
+          aria-label={t("admin.navigation")}
+          aria-expanded={mobileMenuOpen}
           onClick={() => {
             setHubOpen(false);
             setBusiProfilePeekOpen(false);
             setMobileMenuOpen((open) => !open);
           }}
         >
-          <Menu size={20} />
-          <span>{t("admin.tabsMore") || "Ще"}</span>
+          <Menu size={20} aria-hidden="true" />
         </button>
       </nav>
     </main>

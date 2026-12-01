@@ -788,6 +788,22 @@ Deno.serve(async (request) => {
     const adminClient = createClient(projectUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const requestedMarketingSessionId = String(payload.marketingSessionId ?? "");
+    let marketingSessionId: string | null = null;
+    if (uuidPattern.test(requestedMarketingSessionId)) {
+      const { data: marketingSession, error: marketingSessionError } = await adminClient
+        .from("marketing_sessions")
+        .select("session_id")
+        .eq("session_id", requestedMarketingSessionId)
+        .eq("analytics_consent", true)
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (marketingSessionError) {
+        console.error("Marketing session lookup failed", marketingSessionError.code);
+      } else {
+        marketingSessionId = marketingSession?.session_id ?? null;
+      }
+    }
 
     const { data: route, error: routeError } = await adminClient
       .from("routes")
@@ -846,6 +862,7 @@ Deno.serve(async (request) => {
         expires_at: expiresAt,
         guest_claim_token_hash: claimTokenHash,
         guest_claim_expires_at: claimExpiresAt,
+        marketing_session_id: marketingSessionId,
       })
       .select("id")
       .single();
@@ -876,6 +893,18 @@ Deno.serve(async (request) => {
       return json({ errorCode: "BOOKING_FAILED" }, 500);
     }
 
+    let marketingEventId: string | null = null;
+    if (marketingSessionId) {
+      const { data: recordedEventId, error: marketingEventError } = await adminClient.rpc("marketing_record_booking_event", {
+        p_booking_id: booking.id,
+      });
+      if (marketingEventError) {
+        console.error("Marketing booking event failed", marketingEventError.code);
+      } else if (typeof recordedEventId === "string" && uuidPattern.test(recordedEventId)) {
+        marketingEventId = recordedEventId;
+      }
+    }
+
     return json({
       bookingId: booking.id,
       bookingNumber,
@@ -884,6 +913,7 @@ Deno.serve(async (request) => {
       totalAmount: price * passengers.length,
       expiresAt,
       claimToken,
+      marketingEventId,
     });
   }
 

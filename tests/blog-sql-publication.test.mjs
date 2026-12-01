@@ -23,7 +23,9 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
     `);
     for (const file of [
       "20261130170000_blog_core.sql",
+      "20261130180000_blog_completion_rpc.sql",
       "20261130182300_blog_publication_revisions.sql",
+      "20261201005855_blog_json_null_revision_guard.sql",
       "20261130181900_blog_public_article_projection.sql",
       "20261130182000_blog_publish_translation_validated.sql",
       "20261130181400_blog_remove_translation_rpc.sql",
@@ -50,6 +52,17 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
         where t.post_id=$1 and t.locale='uk'`, [id]);
       return { translationId: rows[0].id, draftVersion: rows[0].version, publicationRevision: rows[0].revision };
     };
+    const revisions = {
+      uk: await revision(post),
+      en: null,
+      it: null,
+    };
+    let revisionCheck = await db.query(
+      "select public.blog_post_revisions_match($1, $2::jsonb) matches",
+      [post, JSON.stringify(revisions)],
+    );
+    assert.equal(revisionCheck.rows[0].matches, true, "JSON null denotes an absent translation");
+
     const publish = async (id = post, expected = null) =>
       db.query("select public.blog_publish_translation($1,'uk',$2::jsonb) result", [id, JSON.stringify(expected ?? await revision(id))]);
     let result = await publish();

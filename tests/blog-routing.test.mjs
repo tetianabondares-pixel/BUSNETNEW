@@ -44,6 +44,15 @@ test("unsupported languages and routes return 404", async () => {
   assert.equal((await request({ kind: "unknown" })).statusCode, 404);
 });
 
+test("sitemap includes the crawlable localized landing pages", async () => {
+  const route = createBlogHandler({ async listPublications() { return []; } });
+  const response = await request({ kind: "sitemap" }, route);
+
+  assert.equal(response.statusCode, 200);
+  assert.match(response.body, /https:\/\/www\.busnetua\.it\/en/);
+  assert.match(response.body, /https:\/\/www\.busnetua\.it\/it/);
+});
+
 test("featured endpoint returns at most three published articles for one locale", async () => {
   const featuredArticle = (locale, slug, status = "published", postDeleted = false) => ({
     ...article,
@@ -175,8 +184,10 @@ test("structured data cannot break out of its script tag", async () => {
   const hostile = { ...article, author: "</script><script>alert(1)</script>" };
   const route = createBlogHandler({ ...repository, async findByPath() { return { kind: "article", article: hostile }; } });
   const response = await request({ kind: "article", locale: "uk", slug: "travel" }, route);
-  const matches = [...response.body.matchAll(/<script\b/gi)];
-  assert.equal(matches.length, 1);
+  const jsonLdScripts = [...response.body.matchAll(/<script type="application\/ld\+json">/gi)];
+  const shareScripts = [...response.body.matchAll(/<script src="\/blog-share\.js" defer><\/script>/gi)];
+  assert.equal(jsonLdScripts.length, 1);
+  assert.equal(shareScripts.length, 1);
   assert.match(response.body, /\\u003c\/script\\u003e/);
   assert.match(response.body, /"@type":"BreadcrumbList"/);
   assert.match(response.body, /"@type":"WebSite"/);
@@ -218,7 +229,7 @@ test("Vercel routes handle blog paths before SPA fallback and mark admin as noin
     const index = config.rewrites.findIndex((entry) => entry.source === source);
     assert.ok(index >= 0 && index < fallback, source);
   }
-  for (const source of ["/admin/:path*", "/account/:path*", "/auth/:path*", "/login", "/register"]) {
+  for (const source of ["/admin/:path*", "/account/:path*", "/auth/:path*", "/login", "/register", "/booking"]) {
     const entry = config.headers.find((item) => item.source === source);
     assert.ok(entry?.headers.some((header) => header.key === "X-Robots-Tag" && header.value === "noindex, nofollow"), source);
   }

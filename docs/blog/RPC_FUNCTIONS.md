@@ -17,9 +17,12 @@
 | `blog_delete_permanently` | `p_post_id uuid` | успех | ограниченная роль, только корзина; безопасный план очистки файлов; `blog.delete_permanent` |
 | `blog_history` | `p_post_id uuid, p_limit integer, p_before_at timestamptz, p_before_id uuid` | `{events,nextCursor}` | role, только события блога этого поста, без metadata и расширения global audit policy; курсор содержит время и ID |
 | `blog_admin_list`, `blog_admin_get` | фильтры и курсор/`p_post_id` | страница карточек/полная статья | role, поисковые фильтры, сортировки и лимит 100; список без содержимого и SEO |
+| `blog_admin_share_analytics` | `p_post_id uuid` | агрегаты по языку/каналу: клики, копирования, переходы | только `super_admin`, `admin`, `content_manager`; без пользовательских идентификаторов |
 | `blog_register_verified_media` | verified metadata | media ID | вызывается только доверенным verifier через `service_role`; прямой client registration закрыт |
 
 Публичные RPC `blog_public_list`, `blog_public_get` и `blog_public_translations` возвращают только активные снимки неудалённых статей и ограниченный набор полей. Список использует keyset-pagination; старый slug перенаправляется только пока translation опубликован. Отдельная `blog_public_routes()` не реализована. Production blog сейчас пуст, поэтому ответы с реальными публикациями ещё не проверены.
+
+Публичный endpoint `POST /api/blog-share` принимает только `share_click`, `copy_link` и `share_visit` для опубликованных статей. Он вызывает `blog_track_share_event`; прямой доступ к таблице закрыт. Share URL размечаются фиксированными UTM-параметрами для определения фактических переходов, а клики и успешное копирование считаются отдельными событиями. Схема Supabase описана в `20261201130305_blog_share_analytics.sql` и применена к связанному Supabase-проекту (версия миграции `20261201130305`).
 
 Доступ к внутренним helper-функциям и таблицам для анонима закрыт. В публичных блоках оставляются только разрешённые поля, заголовки H2–H3 и ссылки с ограничением схемы; изображения сопоставляются с опубликованными медиа и не раскрывают приватные пути. Адрес медиа жёстко привязан к `https://www.busnetua.it`. SQL-regression tests и публичные HTTP smoke tests проходят; реальные admin upload/publish сценарии не проверены.
 

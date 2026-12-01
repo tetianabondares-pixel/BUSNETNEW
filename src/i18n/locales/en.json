@@ -8,6 +8,7 @@
     "heroTitleAccent": "closer,",
     "heroTitle2": "than it seems",
     "heroSubtitle": "Choose your route and date to see available trips.",
+    "metaDescription": "Find bus routes across Europe and plan your trip with BUSNET UA.",
     "routeCaption": "Popular routes"
   },
   "maintenance": {
@@ -135,9 +136,11 @@
     "legal": {
       "offer": "Public offer",
       "privacy": "Privacy policy",
-      "refunds": "Refund policy"
+      "refunds": "Refund policy",
+      "cookiePolicy": "Cookie policy",
+      "cookies": "Cookie settings"
     },
-    "payment": "Pay the driver on boarding"
+    "payment": "Pay the driver on boarding — BUSNET does not collect payments"
   },
   "admin": {
     "login": "Cabinet login",

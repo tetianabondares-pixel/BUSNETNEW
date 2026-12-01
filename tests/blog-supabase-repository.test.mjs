@@ -249,3 +249,57 @@ test("published media returns not found when the membership RPC has no active re
 
   assert.equal(await repository.findPublishedMedia("public-id", "hash"), null);
 });
+
+test("article feedback is submitted through the public feedback RPC", async () => {
+  let call;
+  const repository = createSupabaseBlogRepository({
+    async rpc(name, args) {
+      call = { name, args };
+      return { data: true, error: null };
+    },
+  });
+
+  const saved = await repository.submitArticleFeedback({
+    locale: "uk",
+    slug: "trip-guide",
+    helpful: false,
+    reason: "outdated",
+    comment: null,
+  });
+
+  assert.equal(saved, true);
+  assert.equal(call.name, "blog_submit_article_feedback");
+  assert.deepEqual(call.args, {
+    p_locale: "uk",
+    p_slug: "trip-guide",
+    p_helpful: false,
+    p_reason: "outdated",
+    p_comment: null,
+  });
+});
+
+test("blog share events are recorded through the public tracking RPC", async () => {
+  let call;
+  const repository = createSupabaseBlogRepository({
+    async rpc(name, args) {
+      call = { name, args };
+      return { data: true, error: null };
+    },
+  });
+
+  const saved = await repository.trackArticleShareEvent({
+    locale: "it",
+    slug: "guida-viaggio",
+    action: "share_visit",
+    channel: "whatsapp",
+  });
+
+  assert.equal(saved, true);
+  assert.equal(call.name, "blog_track_share_event");
+  assert.deepEqual(call.args, {
+    p_locale: "it",
+    p_slug: "guida-viaggio",
+    p_action: "share_visit",
+    p_channel: "whatsapp",
+  });
+});

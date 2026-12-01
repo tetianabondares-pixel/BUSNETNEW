@@ -1,0 +1,103 @@
+.busnet-consent {
+  position: fixed;
+  z-index: 10000;
+  inset: auto 1rem 1rem;
+  display: grid;
+  gap: 1rem;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 1.25rem;
+  border: 1px solid #d5deea;
+  border-radius: 16px;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 18px 60px rgba(16, 24, 40, 0.22);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+.busnet-consent[hidden] {
+  display: none;
+}
+
+.busnet-consent h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.busnet-consent p {
+  margin: 0;
+}
+
+.busnet-consent a {
+  color: #075fcb;
+}
+
+.busnet-consent__actions,
+.busnet-consent__categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.busnet-consent__categories {
+  display: grid;
+}
+
+.busnet-consent__categories label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.busnet-consent button {
+  min-height: 40px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.busnet-consent button[data-primary] {
+  border-color: #087dff;
+  background: #087dff;
+  color: #fff;
+}
+
+.busnet-consent button:focus-visible,
+.busnet-consent input:focus-visible,
+.busnet-consent a:focus-visible {
+  outline: 3px solid #70b5ff;
+  outline-offset: 2px;
+}
+
+.busnet-consent__reopen {
+  position: fixed;
+  z-index: 9999;
+  inset: auto auto 1rem 1rem;
+  min-height: 36px;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #34445a;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(16, 24, 40, 0.12);
+}
+
+.busnet-consent__reopen:focus-visible {
+  outline: 3px solid #70b5ff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .busnet-consent {
+    inset-inline: 0.65rem;
+    bottom: 0.65rem;
+    padding: 1rem;
+  }
+}

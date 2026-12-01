@@ -12,7 +12,7 @@ export function RootLayout() {
   const { t } = useTranslation();
   const { tokens } = useTheme();
   const location = useLocation();
-  const isHome = location.pathname === "/";
+  const isHome = ["/", "/en", "/it"].includes(location.pathname);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   useEffect(() => {
@@ -33,6 +33,11 @@ export function RootLayout() {
     void loadMaintenance();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (["/account", "/auth", "/login", "/register"].includes(location.pathname)) return;
+    window.busnetMarketing?.pageView();
+  }, [location.pathname]);
 
   return (
     <div

@@ -9,10 +9,18 @@
     <meta name="apple-mobile-web-app-title" content="BUSNET UA" />
     <title>BUSNET UA — Автобусні подорожі Європою</title>
     <meta name="description" content="BUSNET UA — зручний пошук автобусних рейсів і подорожей Європою." />
+ЕМЕЙЛ     <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://www.busnetua.it/" />
+    <link rel="alternate" hreflang="uk" href="https://www.busnetua.it/" />
+    <link rel="alternate" hreflang="en" href="https://www.busnetua.it/en" />
+    <link rel="alternate" hreflang="it" href="https://www.busnetua.it/it" />
+    <link rel="alternate" hreflang="x-default" href="https://www.busnetua.it/" />
+    <link rel="stylesheet" href="/marketing-consent.css" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BUSNET UA" />
     <meta property="og:title" content="BUSNET UA — Автобусні подорожі Європою" />
     <meta property="og:description" content="Знайдіть автобусний рейс і сплануйте подорож Європою разом із BUSNET UA." />
+    <meta property="og:url" content="https://www.busnetua.it/" />
     <meta property="og:image" content="https://busnetua.it/icons/busnet-512.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content="https://busnetua.it/icons/busnet-512.png" />
@@ -28,6 +36,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      const envValue = (value) => value.startsWith("%VITE_") ? "" : value;
+      window.BUSNET_MARKETING_CONFIG = {
+        tagManagerId: envValue("%VITE_GTM_ID%"),
+        metaPixelId: envValue("%VITE_META_PIXEL_ID%"),
+        privacyPolicyUrl: new URL("/privacy", window.location.origin).href,
+        consentVersion: envValue("%VITE_CONSENT_POLICY_VERSION%"),
+        supabaseUrl: envValue("%VITE_SUPABASE_URL%"),
+        publishableKey: envValue("%VITE_SUPABASE_PUBLISHABLE_KEY%") || envValue("%VITE_SUPABASE_ANON_KEY%"),
+      };
+    </script>
+    <script src="/marketing-consent.js" defer></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

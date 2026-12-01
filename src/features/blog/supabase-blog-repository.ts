@@ -14,6 +14,8 @@ import type {
   BlogPostRevisions,
   BlogTranslation,
   BlogTranslationRevision,
+  BlogShareAnalyticsRow,
+  BlogShareChannel,
   PublishResult,
   SaveDraftResult,
 } from "./blog-types";
@@ -87,8 +89,8 @@ export class SupabaseBlogRepository implements BlogAdminRepository {
     return normalizePost(unwrap(data as any, error));
   }
 
-  async create(): Promise<BlogPost> {
-    const { data, error } = await supabase.rpc("blog_create_post", { p_locale: "uk" });
+  async create(locale: BlogLocale = "uk"): Promise<BlogPost> {
+    const { data, error } = await supabase.rpc("blog_create_post", { p_locale: locale });
     const result = unwrap(data as any, error);
     return this.get(result.postId);
   }
@@ -213,6 +215,52 @@ export class SupabaseBlogRepository implements BlogAdminRepository {
     return { events: page.events ?? [], nextCursor: page.nextCursor ?? null };
   }
 
+  async shareAnalytics(postId: string): Promise<BlogShareAnalyticsRow[]> {
+    const { data, error } = await supabase.rpc("blog_admin_share_analytics", { p_post_id: postId });
+    const result = unwrap<unknown>(data, error);
+    if (!Array.isArray(result)) throw new Error("Invalid blog share analytics response");
+
+    return result.map((value): BlogShareAnalyticsRow => {
+      if (!value || typeof value !== "object") throw new Error("Invalid blog share analytics row");
+      const row = value as Record<string, unknown>;
+      const locale = row.locale;
+      const channel = row.channel;
+      const shareClicks = row.share_clicks;
+      const copyLinks = row.copy_links;
+      const visits = row.visits;
+      if ((locale !== "uk" && locale !== "en" && locale !== "it")
+          || (channel !== "native" && channel !== "facebook" && channel !== "telegram" && channel !== "whatsapp" && channel !== "copy")
+          || typeof shareClicks !== "number" || !Number.isSafeInteger(shareClicks) || shareClicks < 0
+          || typeof copyLinks !== "number" || !Number.isSafeInteger(copyLinks) || copyLinks < 0
+          || typeof visits !== "number" || !Number.isSafeInteger(visits) || visits < 0) {
+        throw new Error("Invalid blog share analytics row");
+      }
+      return { locale, channel: channel as BlogShareChannel, shareClicks, copyLinks, visits };
+    });
+  }
+
+  async getMediaPreviews(postId: string, mediaIds: string[]): Promise<Record<string, string>> {
+    if (mediaIds.length === 0) return {};
+    const resolved: Record<string, string> = {};
+    for (let offset = 0; offset < mediaIds.length; offset += 100) {
+      const batch = mediaIds.slice(offset, offset + 100);
+      const { data, error } = await supabase.functions.invoke("blog-verify-media", {
+        body: { operation: "preview", postId, mediaIds: batch },
+      });
+      const result = unwrap(data as { previews?: unknown } | null, error);
+      if (typeof result.previews !== "object" || result.previews === null || Array.isArray(result.previews)) {
+        throw new Error("Invalid blog media preview response");
+      }
+      const previews = result.previews as Record<string, unknown>;
+      for (const id of batch) {
+        const url = previews[id];
+        if (typeof url !== "string" || !url) throw new Error("Blog media preview is unavailable");
+        resolved[id] = url;
+      }
+    }
+    return resolved;
+  }
+
   async uploadMedia(postId: string, file: File, onProgress: (progress: number) => void): Promise<BlogMedia> {
     if (file.size > 10 * 1024 * 1024) throw new Error("Image exceeds 10 MB");
     const mimeTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -227,16 +275,16 @@ export class SupabaseBlogRepository implements BlogAdminRepository {
     const { data, error } = await supabase.functions.invoke("blog-verify-media", {
       body: { postId, path },
     });
-    const media = unwrap(data as any, error);
+    const media = unwrap(data as { id?: unknown; previewUrl?: unknown } | null, error);
+    if (typeof media.id !== "string" || typeof media.previewUrl !== "string" || !media.previewUrl) {
+      throw new Error("Invalid blog media verification response");
+    }
     onProgress(100);
-    const { data: signed } = await supabase.storage
-      .from("blog-drafts-private")
-      .createSignedUrl(path, 60 * 30);
     return {
       id: media.id,
       alt: "",
       caption: "",
-      previewUrl: signed?.signedUrl ?? "",
+      previewUrl: media.previewUrl,
     };
   }
 }

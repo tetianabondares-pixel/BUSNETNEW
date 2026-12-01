@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
+import test from "node:test";
+
+const scriptUrl = new URL("../public/marketing-consent.js", import.meta.url);
+const script = await readFile(scriptUrl, "utf8");
+
+class Element {
+  constructor(tagName, className = "") {
+    this.tagName = tagName;
+    this.className = className;
+    this.children = [];
+    this.dataset = {};
+    this.listeners = {};
+    this.hidden = false;
+  }
+
+  append(...children) { this.children.push(...children); }
+  appendChild(child) { this.children.push(child); return child; }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) { this[name] = value; }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  click() { this.listeners.click?.(); }
+}
+
+function createBrowser() {
+  const body = new Element("body");
+  const head = new Element("head");
+  const root = new Element("div");
+  const localStorage = new Map();
+  const sessionStorage = new Map();
+  const requests = [];
+  let nextId = 1;
+  const document = {
+    body,
+    head,
+    documentElement: { lang: "uk" },
+    createElement: (tagName) => new Element(tagName),
+    createTextNode: (text) => ({ textContent: text }),
+    getElementById: (id) => id === "root" ? root : null,
+    querySelector(selector) {
+      if (selector === ".busnet-consent") {
+        return body.children.find((child) => child.className === "busnet-consent") ?? null;
+      }
+      if (selector === ".busnet-consent__reopen") {
+        return body.children.find((child) => child.className === "busnet-consent__reopen") ?? null;
+      }
+      return null;
+    },
+  };
+  const window = {
+    BUSNET_MARKETING_CONFIG: {
+      analyticsId: "G-AB1234",
+      tagManagerId: "GTM-AB1234",
+      metaPixelId: "123456789012345",
+      privacyPolicyUrl: "https://www.busnetua.it/privacy",
+      consentVersion: "policy-v1",
+      supabaseUrl: "https://example.supabase.co",
+      publishableKey: "sb_publishable_public_test_key",
+    },
+    location: { pathname: "/", search: "", origin: "https://www.busnetua.it" },
+    localStorage: {
+      getItem: (key) => localStorage.get(key) ?? null,
+      setItem: (key, value) => localStorage.set(key, value),
+      removeItem: (key) => localStorage.delete(key),
+    },
+    sessionStorage: {
+      getItem: (key) => sessionStorage.get(key) ?? null,
+      setItem: (key, value) => sessionStorage.set(key, value),
+      removeItem: (key) => sessionStorage.delete(key),
+    },
+    addEventListener() {},
+  };
+  const context = {
+    window,
+    document,
+    URL,
+    URLSearchParams,
+    console,
+    crypto: { randomUUID: () => `123e4567-e89b-12d3-a456-4266141740${String(nextId++).padStart(2, "0")}` },
+    fetch: (url, options) => {
+      requests.push({ url, options });
+      return Promise.resolve({ ok: true });
+    },
+  };
+  return { context, body, head, requests, localStorage };
+}
+
+function runConsentScript(browser) {
+  runInNewContext(script, browser.context);
+}
+
+function consentPanel(browser) {
+  return browser.body.children.find((child) => child.className === "busnet-consent");
+}
+
+function findElement(root, predicate) {
+  for (const child of root.children ?? []) {
+    if (predicate(child)) return child;
+    const nested = findElement(child, predicate);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+test("marketing tags and event requests remain dormant before consent", () => {
+  const browser = createBrowser();
+  runConsentScript(browser);
+
+  assert.ok(consentPanel(browser));
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
+});
+
+test("accepting consent enables only configured tags and sends minimal events", () => {
+  const browser = createBrowser();
+  runConsentScript(browser);
+
+  const panel = consentPanel(browser);
+  const acceptButton = findElement(panel, (child) => child.textContent === "Прийняти всі");
+  assert.ok(acceptButton);
+  acceptButton.click();
+
+  assert.equal(browser.head.children.length, 2);
+  assert.equal(browser.head.children.some((scriptElement) =>
+    scriptElement.src.includes("googletagmanager.com/gtm.js")), true);
+  assert.equal(browser.head.children.some((scriptElement) =>
+    scriptElement.src.includes("googletagmanager.com/gtag/js")), false);
+  assert.equal(browser.head.children.some((scriptElement) =>
+    scriptElement.src.includes("connect.facebook.net")), true);
+
+  const eventRequest = browser.requests
+    .map(({ options }) => JSON.parse(options.body))
+    .find((payload) => payload.type === "event");
+  assert.equal(eventRequest.eventName, "page_view");
+  assert.deepEqual(Object.keys(eventRequest).sort(), [
+    "eventId",
+    "eventName",
+    "errorCode",
+    "fromLocationId",
+    "pagePath",
+    "resultCount",
+    "sessionId",
+    "toLocationId",
+    "type",
+  ].sort());
+
+  const requestsBeforeBookingEvent = browser.requests.length;
+  const pixelCalls = [];
+  const originalPixel = browser.context.window.fbq;
+  browser.context.window.fbq = (...args) => {
+    pixelCalls.push(args);
+    return originalPixel(...args);
+  };
+  const eventId = "123e4567-e89b-12d3-a456-426614174099";
+  browser.context.window.busnetMarketing.bookingCreated(eventId);
+  assert.equal(browser.requests.length, requestsBeforeBookingEvent);
+  assert.equal(browser.context.window.dataLayer.some((event) => event.event === "booking_created"), true);
+  assert.equal(pixelCalls.some((args) =>
+    args[0] === "track" && args[1] === "Lead" && args[3]?.eventID === eventId), true);
+});
+
+test("rejecting optional tracking keeps external tags unloaded", () => {
+  const browser = createBrowser();
+  runConsentScript(browser);
+
+  const panel = consentPanel(browser);
+  const rejectButton = findElement(panel, (child) => child.textContent === "Відхилити необов’язкові");
+  assert.ok(rejectButton);
+  rejectButton.click();
+
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
+  const savedConsent = JSON.parse(browser.localStorage.get("busnet_marketing_consent"));
+  assert.equal(savedConsent.analytics, false);
+  assert.equal(savedConsent.advertising, false);
+  assert.equal(savedConsent.version, "policy-v1");
+  assert.equal(typeof savedConsent.updatedAt, "string");
+});
+
+test("the public marketing API reopens granular consent settings", () => {
+  const browser = createBrowser();
+  runConsentScript(browser);
+  browser.context.window.busnetMarketing.openSettings();
+
+  const panel = consentPanel(browser);
+  assert.equal(panel.hidden, false);
+  assert.equal(findElement(panel, (child) => child.name === "analytics").type, "checkbox");
+  assert.equal(findElement(panel, (child) => child.name === "advertising").type, "checkbox");
+  assert.equal(findElement(panel, (child) => child.textContent === "Зберегти вибір") !== null, true);
+});

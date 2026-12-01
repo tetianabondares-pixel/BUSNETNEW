@@ -1,0 +1,240 @@
+.marketing-dashboard {
+  min-height: 100vh;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: #f3f6fb;
+  color: #172033;
+}
+
+.marketing-dashboard__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 1400px;
+  margin: 0 auto 1.5rem;
+}
+
+.marketing-dashboard__header h1 {
+  margin: .75rem 0 .25rem;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+}
+
+.marketing-dashboard__header p,
+.marketing-dashboard__note {
+  color: #64748b;
+}
+
+.marketing-dashboard__back {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: #365b91;
+  text-decoration: none;
+}
+
+.marketing-dashboard__refresh,
+.marketing-dashboard__tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  border: 1px solid #d5deeb;
+  border-radius: .65rem;
+  background: #fff;
+  color: #34445c;
+  font: inherit;
+  cursor: pointer;
+}
+
+.marketing-dashboard__refresh {
+  min-height: 42px;
+  padding: 0 .9rem;
+}
+
+.marketing-dashboard__refresh:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.marketing-dashboard__tabs {
+  display: flex;
+  gap: .5rem;
+  max-width: 1400px;
+  margin: 0 auto 1.25rem;
+  overflow-x: auto;
+  padding-bottom: .35rem;
+}
+
+.marketing-dashboard__tabs button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 .8rem;
+}
+
+.marketing-dashboard__tabs button.is-active {
+  border-color: #2563eb;
+  background: #eaf1ff;
+  color: #174ca6;
+}
+
+.marketing-dashboard__metrics,
+.marketing-dashboard__integrations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: .9rem;
+  max-width: 1400px;
+  margin: 0 auto 1.25rem;
+}
+
+.marketing-dashboard__metric,
+.marketing-dashboard__section,
+.marketing-dashboard__funnel,
+.marketing-dashboard__integration,
+.marketing-dashboard__connection,
+.marketing-dashboard__state {
+  border: 1px solid #e0e7f0;
+  border-radius: .9rem;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(25 48 84 / 4%);
+}
+
+.marketing-dashboard__metric {
+  display: flex;
+  min-height: 112px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1rem;
+}
+
+.marketing-dashboard__metric span,
+.marketing-dashboard__metric small {
+  color: #64748b;
+}
+
+.marketing-dashboard__metric strong {
+  margin-top: .5rem;
+  color: #15284a;
+  font-size: 1.55rem;
+}
+
+.marketing-dashboard__section,
+.marketing-dashboard__funnel {
+  max-width: 1400px;
+  margin: 0 auto 1rem;
+  padding: 1rem;
+}
+
+.marketing-dashboard__section h2 {
+  margin: 0 0 .9rem;
+  font-size: 1.1rem;
+}
+
+.marketing-dashboard__table-wrap {
+  overflow-x: auto;
+}
+
+.marketing-dashboard__table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.marketing-dashboard__table th,
+.marketing-dashboard__table td {
+  padding: .75rem;
+  border-bottom: 1px solid #edf1f6;
+  white-space: nowrap;
+}
+
+.marketing-dashboard__table th {
+  color: #64748b;
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+.marketing-dashboard__funnel-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .9rem .25rem;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.marketing-dashboard__integration,
+.marketing-dashboard__connection,
+.marketing-dashboard__state {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: 1rem;
+}
+
+.marketing-dashboard__integration {
+  justify-content: space-between;
+}
+
+.marketing-dashboard__integration svg,
+.marketing-dashboard__connection svg {
+  flex: 0 0 auto;
+  color: #64748b;
+}
+
+.marketing-dashboard__integration span {
+  flex: 1;
+}
+
+.marketing-dashboard__integration strong {
+  font-size: .85rem;
+  color: #64748b;
+}
+
+.marketing-dashboard__connection,
+.marketing-dashboard__state {
+  max-width: 1400px;
+  margin: 0 auto 1rem;
+}
+
+.marketing-dashboard__connection p,
+.marketing-dashboard__state p {
+  margin: .25rem 0 0;
+  color: #64748b;
+}
+
+.marketing-dashboard__state {
+  justify-content: center;
+  min-height: 100px;
+}
+
+.marketing-dashboard__state.is-error {
+  justify-content: flex-start;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.marketing-dashboard__note {
+  max-width: 1400px;
+  margin: .75rem auto;
+  font-size: .9rem;
+}
+
+.marketing-dashboard code {
+  color: #34445c;
+}
+
+.is-spinning {
+  animation: marketing-spin 1.2s linear infinite;
+}
+
+@keyframes marketing-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+  .marketing-dashboard__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .marketing-dashboard__metric strong {
+    font-size: 1.35rem;
+  }
+}

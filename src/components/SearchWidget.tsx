@@ -271,6 +271,10 @@ export function SearchWidget({ selectedRoute = null }: Props) {
     }
     if (dateISO < todayISO()) { setValidationError("pastDate"); return; }
     setValidationError(null);
+    window.busnetMarketing?.track("search_submitted", {
+      fromLocationId: resolvedFrom.id,
+      toLocationId: resolvedTo.id,
+    });
     navigate(`/booking?fromId=${encodeURIComponent(resolvedFrom.id)}&toId=${encodeURIComponent(resolvedTo.id)}&date=${encodeURIComponent(dateISO)}`);
   };
   const handleFieldEnter = async (field: Field) => {

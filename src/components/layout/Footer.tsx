@@ -51,6 +51,8 @@ export function Footer() {
     : i18n.language?.toLowerCase().startsWith("it")
       ? "it"
       : "uk";
+  const legalPath = (page: "privacy" | "cookies") =>
+    blogLocale === "uk" ? `/${page}` : `/${blogLocale}/${page}`;
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT).matches,
   );
@@ -143,8 +145,12 @@ export function Footer() {
           <p className="site-footer__copyright">{t("footer.rights", { year: new Date().getFullYear() })}</p>
           <nav className="site-footer__legal" aria-label={t("footer.legalLabel")}>
             <a href="/#faq">{t("footer.legal.offer")}</a>
-            <a href="/#faq">{t("footer.legal.privacy")}</a>
+            <Link to={legalPath("privacy")}>{t("footer.legal.privacy")}</Link>
             <a href="/#faq">{t("footer.legal.refunds")}</a>
+            <Link to={legalPath("cookies")}>{t("footer.legal.cookiePolicy")}</Link>
+            <button type="button" onClick={() => window.busnetMarketing?.openSettings()}>
+              {t("footer.legal.cookies")}
+            </button>
           </nav>
           <p className="site-footer__payment">
             <ShieldCheck size={16} aria-hidden="true" />

@@ -13,6 +13,14 @@ export function isAllowedBlogLink(value: string): boolean {
   }
 }
 
+export function splitPastedParagraphs(value: string): string[] {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
 export function runsToDocument(runs: TextRun[]): JSONContent {
   return {
     type: "doc",

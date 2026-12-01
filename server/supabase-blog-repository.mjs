@@ -155,5 +155,30 @@ export function createSupabaseBlogRepository(clientOverride) {
         postDeleted: false,
       };
     },
+
+    async submitArticleFeedback(feedback) {
+      const { data, error } = await client.rpc("blog_submit_article_feedback", {
+        p_locale: feedback.locale,
+        p_slug: feedback.slug,
+        p_helpful: feedback.helpful,
+        p_reason: feedback.reason,
+        p_comment: feedback.comment,
+      });
+      if (error) throw error;
+      if (typeof data !== "boolean") throw new Error("Invalid blog feedback response");
+      return data;
+    },
+
+    async trackArticleShareEvent(event) {
+      const { data, error } = await client.rpc("blog_track_share_event", {
+        p_locale: event.locale,
+        p_slug: event.slug,
+        p_action: event.action,
+        p_channel: event.channel,
+      });
+      if (error) throw error;
+      if (typeof data !== "boolean") throw new Error("Invalid blog share event response");
+      return data;
+    },
   };
 }

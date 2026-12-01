@@ -69,7 +69,7 @@ export type BlogPost = {
 };
 
 export type BlogTranslationSummary = {
-  draft: Pick<BlogDraft, "translationId" | "version" | "title" | "slug" | "coverId" | "coverAlt">;
+  draft: Pick<BlogDraft, "translationId" | "version" | "title" | "slug" | "excerpt" | "coverId" | "coverAlt" | "categories" | "tags">;
   publication: BlogPublication | null;
   publicationRevision: number | null;
   previouslyPublished: boolean;
@@ -129,6 +129,16 @@ export type BlogHistoryPage = {
   nextCursor: BlogHistoryCursor | null;
 };
 
+export type BlogShareChannel = "native" | "facebook" | "telegram" | "whatsapp" | "copy";
+
+export type BlogShareAnalyticsRow = {
+  locale: BlogLocale;
+  channel: BlogShareChannel;
+  shareClicks: number;
+  copyLinks: number;
+  visits: number;
+};
+
 export type BlogTranslationRevision = {
   translationId: string;
   draftVersion: number;
@@ -144,7 +154,7 @@ export type BlogActionResult =
 export interface BlogAdminRepository {
   list(filter: BlogPostFilter, before: BlogPostCursor | null): Promise<BlogPostPage>;
   get(postId: string): Promise<BlogPost>;
-  create(): Promise<BlogPost>;
+  create(locale?: BlogLocale): Promise<BlogPost>;
   duplicate(postId: string): Promise<BlogPost>;
   addTranslation(postId: string, locale: BlogLocale): Promise<BlogTranslation>;
   removeTranslation(postId: string, locale: BlogLocale, expected: BlogTranslationRevision): Promise<"removed" | "conflict" | "published">;
@@ -156,5 +166,7 @@ export interface BlogAdminRepository {
   restore(postId: string): Promise<BlogPost>;
   deletePermanently(postId: string): Promise<void>;
   history(postId: string, before: BlogHistoryCursor | null): Promise<BlogHistoryPage>;
+  shareAnalytics(postId: string): Promise<BlogShareAnalyticsRow[]>;
+  getMediaPreviews(postId: string, mediaIds: string[]): Promise<Record<string, string>>;
   uploadMedia(postId: string, file: File, onProgress: (progress: number) => void): Promise<BlogMedia>;
 }

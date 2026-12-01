@@ -249,7 +249,17 @@
   text-decoration: none;
 }
 
+.site-footer__legal button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  cursor: pointer;
+}
+
 .site-footer__legal a:hover { color: #38bdf8; }
+.site-footer__legal button:hover { color: #38bdf8; }
 
 .site-footer__payment {
   display: flex;
@@ -263,7 +273,8 @@
 
 .site-footer[data-theme="dark"] .site-footer__tagline,
 .site-footer[data-theme="dark"] .site-footer__links a,
-.site-footer[data-theme="dark"] .site-footer__legal a {
+.site-footer[data-theme="dark"] .site-footer__legal a,
+.site-footer[data-theme="dark"] .site-footer__legal button {
   color: #b8c7dc;
 }
 
@@ -297,6 +308,11 @@
 .site-footer__phone:focus-visible,
 .site-footer__chat:focus-visible,
 .site-footer__legal a:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.site-footer__legal button:focus-visible {
   outline: 3px solid #38bdf8;
   outline-offset: 3px;
 }

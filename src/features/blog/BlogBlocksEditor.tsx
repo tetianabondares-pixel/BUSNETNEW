@@ -1,5 +1,7 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Eye, X } from "lucide-react";
 import type { BlogBlock, BlogMedia, TextRun } from "./blog-types";
+import { BlogDropdown } from "./BlogDropdown";
 import { RichTextField, type RichTextLabels } from "./RichTextField";
 import "./blog-editor.css";
 
@@ -23,6 +25,11 @@ export type BlogBlocksLabels = {
   replaceImage: string;
   imageAlt: string;
   imageCaption: string;
+  previewUnavailable: string;
+  viewImage: string;
+  closePreview: string;
+  useAsCover: string;
+  coverInUse: string;
   uploading: string;
   uploadFailed: string;
 };
@@ -32,6 +39,9 @@ type Props = {
   onChange: (value: BlogBlock[]) => void;
   uploadMedia: (file: File, onProgress: (progress: number) => void) => Promise<BlogMedia>;
   onUploadStateChange: (uploading: boolean) => void;
+  onUseAsCover: (mediaId: string, alt: string, previewUrl: string | undefined) => void;
+  getMediaPreview: (mediaId: string) => Promise<string>;
+  coverMediaId: string | null;
   mediaPreviews: Record<string, string>;
   labels: BlogBlocksLabels;
   disabled?: boolean;
@@ -55,7 +65,9 @@ function makeBlock(kind: BlockKind): BlogBlock {
   return { id, type: kind, runs: [] };
 }
 
-export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateChange, mediaPreviews, labels, disabled = false }: Props) {
+export function BlogBlocksEditor({
+  value, onChange, uploadMedia, onUploadStateChange, onUseAsCover, getMediaPreview, coverMediaId, mediaPreviews, labels, disabled = false,
+}: Props) {
   const current = useRef(value);
   const insertAfter = useRef<string | null>(null);
   const replaceId = useRef<string | null>(null);
@@ -65,8 +77,19 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [listRevisions, setListRevisions] = useState<Record<string, number>>({});
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
   const readOnly = disabled || uploading;
   current.current = value;
+
+  useEffect(() => {
+    if (!previewImage) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreviewImage(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [previewImage]);
 
   const commit = (update: (blocks: BlogBlock[]) => BlogBlock[]) => {
     const next = update(current.current);
@@ -91,6 +114,27 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
       ? { ...block, runs }
       : block);
 
+  const pasteParagraphs = (id: string, paragraphs: string[], canReplaceBlock: boolean) => {
+    const block = current.current.find((item) => item.id === id);
+    if (block?.type !== "paragraph") return false;
+    if (block.runs.some((run) => run.text.length > 0) && !canReplaceBlock) return false;
+
+    commit((blocks) => {
+      const index = blocks.findIndex((item) => item.id === id);
+      const target = blocks[index];
+      if (index < 0 || target?.type !== "paragraph") return blocks;
+      const next = [...blocks];
+      next[index] = { ...target, runs: [{ text: paragraphs[0] }] };
+      next.splice(index + 1, 0, ...paragraphs.slice(1).map((text) => ({
+        id: crypto.randomUUID(),
+        type: "paragraph" as const,
+        runs: [{ text }],
+      })));
+      return next;
+    });
+    return true;
+  };
+
   const move = (id: string, offset: number) => commit((blocks) => {
     const index = blocks.findIndex((item) => item.id === id);
     const target = index + offset;
@@ -104,6 +148,19 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
     insertAfter.current = after;
     replaceId.current = replace;
     fileInput.current?.click();
+  };
+
+  const viewImage = async (mediaId: string, alt: string) => {
+    setError("");
+    setPreviewingId(mediaId);
+    try {
+      const url = await getMediaPreview(mediaId);
+      setPreviewImage({ url, alt });
+    } catch (reason) {
+      setError(reason instanceof Error && reason.message ? reason.message : labels.previewUnavailable);
+    } finally {
+      setPreviewingId(null);
+    }
   };
 
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -141,25 +198,26 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
   const insertControl = (after: string | null) => (
     <label className="blog-blocks__add">
       <span>{labels.addBlock}</span>
-      <select
+      <BlogDropdown
+        label={labels.addBlock}
         value=""
         disabled={disabled || uploading}
-        onChange={(event) => {
-          const kind = event.target.value;
+        options={[
+          { value: "", label: labels.addBlock },
+          { value: "paragraph", label: labels.paragraph },
+          { value: "heading2", label: labels.heading2 },
+          { value: "heading3", label: labels.heading3 },
+          { value: "quote", label: labels.quote },
+          { value: "bulletList", label: labels.bulletList },
+          { value: "numberedList", label: labels.numberedList },
+          { value: "image", label: labels.image },
+          { value: "separator", label: labels.separator },
+        ]}
+        onChange={(kind) => {
           if (kind === "image") pickImage(after);
           else if (isBlockKind(kind)) insert(after, makeBlock(kind));
         }}
-      >
-        <option value="">{labels.addBlock}</option>
-        <option value="paragraph">{labels.paragraph}</option>
-        <option value="heading2">{labels.heading2}</option>
-        <option value="heading3">{labels.heading3}</option>
-        <option value="quote">{labels.quote}</option>
-        <option value="bulletList">{labels.bulletList}</option>
-        <option value="numberedList">{labels.numberedList}</option>
-        <option value="image">{labels.image}</option>
-        <option value="separator">{labels.separator}</option>
-      </select>
+      />
     </label>
   );
 
@@ -168,6 +226,22 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
       <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void handleUpload(event)} />
       {uploading && <p role="status">{labels.uploading} <progress max={100} value={progress} /> {Math.round(progress)}%</p>}
       {error && <p role="alert" className="blog-rich-text__error">{error}</p>}
+      {previewImage && (
+        <div className="blog-image-preview" role="presentation" onClick={() => setPreviewImage(null)}>
+          <div
+            className="blog-image-preview__content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={previewImage.alt || labels.viewImage}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button type="button" className="blog-image-preview__close" aria-label={labels.closePreview} onClick={() => setPreviewImage(null)}>
+              <X aria-hidden="true" />
+            </button>
+            <img src={previewImage.url} alt={previewImage.alt} />
+          </div>
+        </div>
+      )}
       {insertControl(null)}
       {value.map((block, index) => (
         <div className="blog-blocks__item" key={block.id}>
@@ -178,7 +252,16 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
             <button type="button" disabled={readOnly} onClick={() => insert(block.id, { ...structuredClone(block), id: crypto.randomUUID() })}>{labels.duplicate}</button>
             <button type="button" disabled={readOnly} onClick={() => commit((blocks) => blocks.filter((item) => item.id !== block.id))}>{labels.remove}</button>
           </div>
-          {(block.type === "paragraph" || block.type === "heading" || block.type === "quote") && (
+          {block.type === "paragraph" && (
+            <RichTextField
+              value={block.runs}
+              onChange={(runs) => changeRuns(block.id, runs)}
+              onPasteParagraphs={(paragraphs, canReplaceBlock) => pasteParagraphs(block.id, paragraphs, canReplaceBlock)}
+              labels={labels.richText}
+              disabled={readOnly}
+            />
+          )}
+          {(block.type === "heading" || block.type === "quote") && (
             <RichTextField value={block.runs} onChange={(runs) => changeRuns(block.id, runs)} labels={labels.richText} disabled={readOnly} />
           )}
           {block.type === "list" && (
@@ -203,13 +286,30 @@ export function BlogBlocksEditor({ value, onChange, uploadMedia, onUploadStateCh
           )}
           {block.type === "image" && (
             <div className="blog-blocks__image">
-              {(uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId]) && (
-                <img src={uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId]} alt={block.alt} />
-              )}
+              {uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId]
+                ? <img src={uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId]} alt={block.alt} />
+                : <p role="status">{labels.previewUnavailable}</p>}
+              <button
+                type="button"
+                className="blog-blocks__preview-button"
+                aria-label={labels.viewImage}
+                title={labels.viewImage}
+                disabled={previewingId === block.mediaId}
+                onClick={() => void viewImage(block.mediaId, block.alt)}
+              >
+                <Eye aria-hidden="true" />
+              </button>
               <label>{labels.imageAlt}<input value={block.alt} disabled={readOnly} onChange={(event) => edit(block.id, (currentBlock) =>
                 currentBlock.type === "image" ? { ...currentBlock, alt: event.target.value } : currentBlock)} /></label>
               <label>{labels.imageCaption}<input value={block.caption} disabled={readOnly} onChange={(event) => edit(block.id, (currentBlock) =>
                 currentBlock.type === "image" ? { ...currentBlock, caption: event.target.value } : currentBlock)} /></label>
+              <button
+                className="blog-blocks__cover-button"
+                type="button"
+                disabled={readOnly || block.mediaId === coverMediaId}
+                aria-pressed={block.mediaId === coverMediaId}
+                onClick={() => onUseAsCover(block.mediaId, block.alt, uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId])}
+              >{block.mediaId === coverMediaId ? labels.coverInUse : labels.useAsCover}</button>
               <button type="button" disabled={disabled || uploading} onClick={() => pickImage(null, block.id)}>{labels.replaceImage}</button>
             </div>
           )}

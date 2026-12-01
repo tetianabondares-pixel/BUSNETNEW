@@ -8,6 +8,7 @@
     "heroTitleAccent": "più vicina,",
     "heroTitle2": "di quanto pensi",
     "heroSubtitle": "Scegli tratta e data per vedere i viaggi disponibili.",
+    "metaDescription": "Trova autobus in Europa e pianifica il tuo viaggio con BUSNET UA.",
     "routeCaption": "Tratte più richieste"
   },
   "maintenance": {
@@ -132,9 +133,11 @@
     "legal": {
       "offer": "Offerta pubblica",
       "privacy": "Privacy",
-      "refunds": "Condizioni di rimborso"
+      "refunds": "Condizioni di rimborso",
+      "cookiePolicy": "Informativa sui cookie",
+      "cookies": "Impostazioni dei cookie"
     },
-    "payment": "Pagamento all'autista alla salita"
+    "payment": "Pagamento all'autista alla salita — BUSNET non incassa pagamenti"
   },
   "admin": {
     "login": "Accesso al pannello",

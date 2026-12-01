@@ -9,8 +9,14 @@ const mediaId = "123e4567-e89b-12d3-a456-426614174002";
 const path = `${postId}/123e4567-e89b-12d3-a456-426614174001`;
 const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2]);
 
-function fixture({ allowed = true, validUser = true, bytes = image } = {}) {
+function fixture({
+  allowed = true,
+  validUser = true,
+  bytes = image,
+  previewRows = [{ id: mediaId, private_path: path, owner_post_id: postId, state: "verified" }],
+} = {}) {
   const calls = [];
+  const signedPaths = [];
   const route = createMediaVerifier({
     userClient() {
       return {
@@ -20,13 +26,43 @@ function fixture({ allowed = true, validUser = true, bytes = image } = {}) {
       };
     },
     privilegedClient: {
+      from(table) {
+        assert.equal(table, "blog_media");
+        const filters = {};
+        const query = {
+          select() { return query; },
+          eq(column, value) { filters[column] = value; return query; },
+          in(column, values) {
+            filters[column] = values;
+            return Promise.resolve({
+              data: previewRows.filter((row) =>
+                row.owner_post_id === filters.owner_post_id &&
+                row.state === filters.state &&
+                filters.id.includes(row.id)),
+            });
+          },
+        };
+        return query;
+      },
+      storage: {
+        from(bucket) {
+          assert.equal(bucket, "blog-drafts-private");
+          return {
+            async createSignedUrl(assetPath, expiry) {
+              assert.equal(expiry, 60 * 30);
+              signedPaths.push(assetPath);
+              return { data: { signedUrl: `https://signed.example/${assetPath}` } };
+            },
+          };
+        },
+      },
       async rpc(name, params) {
         calls.push({ name, params });
         return { data: { id: mediaId } };
       },
     },
   });
-  return { route, calls };
+  return { route, calls, signedPaths };
 }
 
 function request(body, token = "valid") {
@@ -38,15 +74,33 @@ function request(body, token = "valid") {
 }
 
 test("verifier hashes downloaded bytes rather than trusting browser metadata", async () => {
-  const { route, calls } = fixture();
+  const { route, calls, signedPaths } = fixture();
   const result = await route(request({ postId, path, sha256: "forged", mime: "image/jpeg" }));
   assert.equal(result.status, 200);
-  assert.deepEqual(await result.json(), { id: mediaId });
+  assert.deepEqual(await result.json(), { id: mediaId, previewUrl: `https://signed.example/${path}` });
+  assert.deepEqual(signedPaths, [path]);
   assert.equal(calls[0].name, "blog_register_verified_media");
   assert.equal(calls[0].params.p_actor, actor);
   assert.equal(calls[0].params.p_mime, "image/png");
   assert.equal(calls[0].params.p_size_bytes, image.length);
   assert.equal(calls[0].params.p_sha256, createHash("sha256").update(image).digest("hex"));
+});
+
+test("preview requests sign only verified media owned by the requested post", async () => {
+  const otherMediaId = "123e4567-e89b-12d3-a456-426614174003";
+  const otherPath = `${postId}/123e4567-e89b-12d3-a456-426614174004`;
+  const { route, signedPaths } = fixture({
+    previewRows: [
+      { id: mediaId, private_path: path, owner_post_id: postId, state: "verified" },
+      { id: otherMediaId, private_path: otherPath, owner_post_id: otherMediaId, state: "verified" },
+    ],
+  });
+  const result = await route(request({ operation: "preview", postId, mediaIds: [mediaId, otherMediaId] }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {
+    previews: { [mediaId]: `https://signed.example/${path}` },
+  });
+  assert.deepEqual(signedPaths, [path]);
 });
 
 test("verifier rejects wrong roles, wrong paths and unsupported bytes", async () => {
@@ -60,4 +114,11 @@ test("verifier rejects wrong roles, wrong paths and unsupported bytes", async ()
     assert.equal((await route(request(body))).status, status);
     assert.equal(calls.length, 0);
   }
+});
+
+test("preview requests reject invalid IDs before signing media", async () => {
+  const { route, signedPaths } = fixture();
+  const result = await route(request({ operation: "preview", postId, mediaIds: ["not-a-uuid"] }));
+  assert.equal(result.status, 400);
+  assert.deepEqual(signedPaths, []);
 });

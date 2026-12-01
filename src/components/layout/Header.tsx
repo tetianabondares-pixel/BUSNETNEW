@@ -17,7 +17,7 @@ export function Header() {
   const menuRef = useRef<HTMLDivElement>(null);
   const isDark = resolved === "dark";
   const isPassengerAuthPage = pathname === "/auth" || pathname === "/login" || pathname === "/register";
-  const isLandingPage = pathname === "/";
+  const isLandingPage = ["/", "/en", "/it"].includes(pathname);
 
   const languages = ["ua", "en", "it"] as const;
   const currentLang = (i18n.language || "uk").toLowerCase().replace("uk", "ua");
@@ -29,7 +29,15 @@ export function Header() {
 
   const setLanguage = (lang: string) => {
     const target = lang === "ua" ? "uk" : lang;
-    i18n.changeLanguage(target);
+    void i18n.changeLanguage(target);
+    if (isLandingPage) {
+      navigate(target === "uk" ? "/" : `/${target}`);
+    } else {
+      const legalPage = pathname.match(/^\/(?:en\/|it\/)?(privacy|cookies)$/);
+      if (legalPage) {
+        navigate(target === "uk" ? `/${legalPage[1]}` : `/${target}/${legalPage[1]}`);
+      }
+    }
   };
 
   useEffect(() => {

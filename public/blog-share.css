@@ -1,0 +1,163 @@
+.blog-article__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  color: #66758a;
+}
+
+.blog-share__actions > a,
+.blog-share__actions > button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: .42rem .68rem;
+  border: 1px solid rgba(56, 189, 248, .48);
+  border-radius: 9px;
+  background: linear-gradient(125deg, #0284c7 0%, #087dff 52%, #4f46e5 100%);
+  color: #fff;
+  font: 650 .8rem/1.2 system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(8, 125, 255, .18), inset 0 1px rgba(255, 255, 255, .2);
+  transition: transform .18s ease, box-shadow .22s ease, filter .2s ease, border-color .2s ease;
+}
+
+.blog-share__actions > a::before,
+.blog-share__actions > button::before {
+  position: absolute;
+  z-index: -1;
+  inset: -35% auto -35% -45%;
+  width: 36%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .46), transparent);
+  content: "";
+  pointer-events: none;
+  transform: translateX(-160%) skewX(-20deg);
+  animation: blog-share-shimmer 4.2s ease-in-out infinite;
+}
+
+.blog-share__actions > a:hover,
+.blog-share__actions > button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(125, 211, 252, .9);
+  filter: brightness(1.08) saturate(1.08);
+  box-shadow: 0 8px 18px rgba(8, 125, 255, .25), 0 0 14px rgba(56, 189, 248, .18);
+}
+
+.blog-share__actions > a:hover::before,
+.blog-share__actions > button:hover:not(:disabled)::before {
+  animation-duration: 1.05s;
+}
+
+.blog-share__actions > a:active,
+.blog-share__actions > button:active:not(:disabled) {
+  transform: translateY(0) scale(.97);
+}
+
+.blog-share__actions a[data-share-platform="facebook"] {
+  border-color: rgba(96, 165, 250, .72);
+  background: linear-gradient(125deg, #1877f2, #0866ff 55%, #3b82f6);
+  color: #fff;
+}
+
+.blog-share__actions a[data-share-platform="telegram"] {
+  border-color: rgba(103, 232, 249, .7);
+  background: linear-gradient(125deg, #0ea5c6, #168bd0 55%, #2563eb);
+  color: #fff;
+}
+
+.blog-share__actions a[data-share-platform="whatsapp"] {
+  border-color: rgba(110, 231, 183, .72);
+  background: linear-gradient(125deg, #10b981, #059669 58%, #0e7490);
+  color: #fff;
+}
+
+.blog-share__actions > button[data-share-copy] {
+  border-color: rgba(96, 165, 250, .5);
+  background: linear-gradient(125deg, rgba(255, 255, 255, .94), rgba(224, 242, 254, .92), rgba(238, 242, 255, .94));
+  color: #174b83;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, .1), inset 0 1px rgba(255, 255, 255, .96);
+}
+
+.blog-share__actions > button[data-share-native] {
+  border-color: rgba(56, 189, 248, .62);
+  background: linear-gradient(125deg, #0284c7, #087dff 52%, #4f46e5);
+  color: #fff;
+}
+
+.blog-share__actions > button[data-share-copy]:hover:not(:disabled) {
+  border-color: #38bdf8;
+  color: #075fc2;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, .16), 0 0 14px rgba(56, 189, 248, .16);
+}
+
+.blog-share__actions > button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+@keyframes blog-share-shimmer {
+  0%, 62% { transform: translateX(-160%) skewX(-20deg); }
+  100% { transform: translateX(470%) skewX(-20deg); }
+}
+
+.blog-share__status[data-state="success"] {
+  padding: .55rem .75rem;
+  border: 1px solid #a6f4c5;
+  border-radius: 9px;
+  background: #ecfdf3;
+  color: #176b45;
+  animation: blog-share-success .24s ease-out both;
+}
+
+@keyframes blog-share-success {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 380px) {
+  .blog-share {
+    padding: .75rem;
+  }
+
+  .blog-share__actions > a,
+  .blog-share__actions > button {
+    flex: 1 1 calc(50% - .5rem);
+    min-width: 0;
+    padding: .4rem .5rem;
+    font-size: .76rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .blog-share__actions > button[data-share-copy] {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blog-share__actions > a,
+  .blog-share__actions > button,
+  .blog-share__actions > a::before,
+  .blog-share__actions > button::before {
+    animation: none;
+    transition: none;
+  }
+
+  .blog-share__status[data-state="success"] {
+    animation: none;
+  }
+}

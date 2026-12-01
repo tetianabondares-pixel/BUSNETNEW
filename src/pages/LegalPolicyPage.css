@@ -1,0 +1,73 @@
+.legal-policy {
+  width: calc(100% - 2rem);
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+  line-height: 1.7;
+}
+
+.legal-policy__draft {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #d99000;
+  border-radius: 12px;
+  background: rgba(255, 190, 60, 0.12);
+  color: #3b2b00;
+}
+
+.legal-policy__header {
+  margin-bottom: 2rem;
+}
+
+.legal-policy__header h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.15;
+}
+
+.legal-policy__header p,
+.legal-policy__section p {
+  margin: 0.75rem 0 0;
+  color: inherit;
+  opacity: 0.82;
+}
+
+.legal-policy__sections {
+  display: grid;
+  gap: 1rem;
+}
+
+.legal-policy__section {
+  padding: 1.25rem;
+  border: 1px solid;
+  border-radius: 14px;
+}
+
+.legal-policy__section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+
+.legal-policy__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.legal-policy__links a,
+.legal-policy__settings {
+  color: #087dff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.legal-policy__settings {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}

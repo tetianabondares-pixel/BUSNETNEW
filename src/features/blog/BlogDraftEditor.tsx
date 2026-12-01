@@ -16,8 +16,11 @@ export type BlogDraftEditorLabels = {
   excerpt: string;
   slug: string;
   save: string;
+  saveComplete: string;
   retry: string;
   saving: string;
+  publishing: string;
+  publishComplete: string;
   saved: string;
   unsaved: string;
   lastSaved: string;
@@ -56,6 +59,7 @@ export type BlogDraftEditorLabels = {
   uploading: string;
   previewUnavailable: string;
   useCoverAsOg: string;
+  uploadCoverFirst: string;
   uploadOgImage: string;
   replaceOgImage: string;
   removeOgImage: string;
@@ -76,6 +80,7 @@ type Props = {
   mediaPreviews: Record<string, string>;
   labels: BlogDraftEditorLabels;
   onPublicationChange: (publication: BlogPublication | null, revision: number | null) => void;
+  onPublished: () => void;
   onSaveStateChange: (state: DraftSaveState) => void;
   disabled?: boolean;
 };
@@ -88,7 +93,7 @@ const seoFields = [
 ] as const;
 
 export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function BlogDraftEditor(
-  { postId, initialDraft, initialPublication, initialPublicationRevision, repository, mediaPreviews, labels, onPublicationChange, onSaveStateChange, disabled: externalDisabled = false },
+  { postId, initialDraft, initialPublication, initialPublicationRevision, repository, mediaPreviews, labels, onPublicationChange, onPublished, onSaveStateChange, disabled: externalDisabled = false },
   ref,
 ) {
   const [state, setState] = useState<DraftSaveState>({
@@ -99,12 +104,14 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [operationError, setOperationError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
   const [publishConflict, setPublishConflict] = useState(false);
   const [uploadedPreviews, setUploadedPreviews] = useState<Record<string, string>>({});
   const [uploadProgress, setUploadProgress] = useState(0);
   const [mediaUploading, setMediaUploading] = useState<"cover" | "og" | null>(null);
   const [categoriesText, setCategoriesText] = useState(initialDraft.categories.join(", "));
   const [tagsText, setTagsText] = useState(initialDraft.tags.join(", "));
+  const mediaPreviewRequests = useRef(new Set<string>());
   const busyRef = useRef(false);
   const uploadingRef = useRef(false);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -178,6 +185,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
   }, [state.draft.categories, state.draft.tags, categoriesText, tagsText]);
 
   const update = (patch: Partial<BlogDraft>) => {
+    setActionNotice("");
     const current = sessionRef.current!;
     current.update({ ...current.snapshot().draft, ...patch });
   };
@@ -191,6 +199,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
     setMediaUploading(target);
     setUploadProgress(0);
     setOperationError("");
+    setActionNotice("");
     try {
       const media = await repository.uploadMedia(postId, file, (progress) => setUploadProgress(Math.max(0, Math.min(100, progress))));
       setUploadedPreviews((previous) => ({ ...previous, [media.id]: media.previewUrl }));
@@ -209,7 +218,11 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
     if (!window.confirm(labels.confirmPublish)) return;
     void withLock(async () => {
       setOperationError("");
-      if (!await sessionRef.current!.flush()) return false;
+      setActionNotice(labels.publishing);
+      if (!await sessionRef.current!.flush()) {
+        setActionNotice("");
+        return false;
+      }
       const draft = sessionRef.current!.snapshot().draft;
       if (!draft.title.trim() || !draft.excerpt.trim() ||
           !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(draft.slug) ||
@@ -217,6 +230,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
           draft.content.some((block) => block.type === "image" && !block.alt.trim()) ||
           (draft.coverId && !draft.coverAlt.trim())) {
         setOperationError(labels.invalidDraft);
+        setActionNotice("");
         return false;
       }
       try {
@@ -228,14 +242,18 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
         if (result.kind === "conflict") {
           setPublishConflict(true);
           setOperationError(labels.publishConflict);
+          setActionNotice("");
           return false;
         }
         setPublication(result.publication);
         setPublicationRevision(result.publication.revision);
         onPublicationChange(result.publication, result.publication.revision);
+        onPublished();
+        setActionNotice(labels.publishComplete);
         return true;
       } catch (reason) {
         setOperationError(reason instanceof Error && reason.message ? reason.message : labels.operationFailed);
+        setActionNotice("");
         return false;
       }
     });
@@ -269,6 +287,26 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
   };
 
   const draft = state.draft;
+  const mediaIds = Array.from(new Set([
+    draft.coverId,
+    draft.seo.ogImageId,
+    ...draft.content.flatMap((block) => block.type === "image" ? [block.mediaId] : []),
+  ].filter((id): id is string => typeof id === "string" && id.length > 0)))
+    .filter((id) => !uploadedPreviews[id] && !mediaPreviews[id]);
+  const mediaIdsKey = mediaIds.join(",");
+  useEffect(() => {
+    const requestedIds = mediaIdsKey.split(",").filter((id) => id && !mediaPreviewRequests.current.has(id));
+    if (requestedIds.length === 0) return;
+    requestedIds.forEach((id) => mediaPreviewRequests.current.add(id));
+    void repository.getMediaPreviews(postId, requestedIds).then((previews) => {
+      requestedIds.forEach((id) => mediaPreviewRequests.current.delete(id));
+      setUploadedPreviews((previous) => ({ ...previous, ...previews }));
+    }).catch((reason) => {
+      requestedIds.forEach((id) => mediaPreviewRequests.current.delete(id));
+      setOperationError(reason instanceof Error && reason.message ? reason.message : labels.operationFailed);
+    });
+  }, [postId, mediaIdsKey, repository, labels.operationFailed]);
+
   const disabled = externalDisabled || busy || uploading;
   const hasChanges = publication && (publication.publishedDraftVersion !== draft.version || state.status !== "saved");
   const coverUrl = draft.coverId
@@ -328,78 +366,109 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
           });
         }}>{labels.reloadAfterConflict}</button>
       )}
-      <label>{labels.title}<input value={draft.title} disabled={disabled} onChange={(event) => update({ title: event.target.value })} /></label>
-      <label>{labels.excerpt}<textarea value={draft.excerpt} disabled={disabled} onChange={(event) => update({ excerpt: event.target.value })} /></label>
-      <label>{labels.slug}<input value={draft.slug} disabled={disabled} onChange={(event) => update({ slug: event.target.value })} /></label>
-      <label>{labels.categories}<input value={categoriesText} disabled={disabled} placeholder={labels.commaSeparated} onChange={(event) => {
-        setCategoriesText(event.target.value);
-        update({ categories: splitValues(event.target.value) });
-      }} /></label>
-      <label>{labels.tags}<input value={tagsText} disabled={disabled} placeholder={labels.commaSeparated} onChange={(event) => {
-        setTagsText(event.target.value);
-        update({ tags: splitValues(event.target.value) });
-      }} /></label>
-      <section className="blog-draft-editor__cover">
-        <h2>{labels.cover}</h2>
-        <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void uploadImage(event, "cover")} />
-        {coverUrl ? <img src={coverUrl} alt={draft.coverAlt} /> : draft.coverId ? <p>{labels.previewUnavailable}</p> : null}
-        {mediaUploading === "cover" && <p role="status">{labels.uploading} <progress max={100} value={uploadProgress} /> {Math.round(uploadProgress)}%</p>}
-        <button type="button" disabled={disabled} onClick={() => coverInput.current?.click()}>{draft.coverId ? labels.replaceCover : labels.uploadCover}</button>
-        {draft.coverId && (
-          <>
-            <label>{labels.coverAlt}<input value={draft.coverAlt} disabled={disabled} onChange={(event) => update({ coverAlt: event.target.value })} /></label>
-            <button type="button" disabled={disabled} onClick={() => update({ coverId: null, coverAlt: "" })}>{labels.removeCover}</button>
-          </>
-        )}
-      </section>
-      <BlogBlocksEditor
-        value={draft.content}
-        onChange={(content) => update({ content })}
-        uploadMedia={(file, progress) => repository.uploadMedia(postId, file, progress)}
-        onUploadStateChange={(active) => { uploadingRef.current = active; setUploading(active); }}
-        mediaPreviews={mediaPreviews}
-        labels={labels.blocks}
-        disabled={disabled}
-      />
-      <details>
-        <summary>{labels.seo}</summary>
-        <button type="button" disabled={disabled} onClick={() => update({ seo: {
-          ...sessionRef.current!.snapshot().draft.seo,
-          metaTitle: draft.title,
-          metaDescription: draft.excerpt,
-          ogTitle: draft.title,
-          ogDescription: draft.excerpt,
-        } })}>{labels.autoSeo}</button>
-        {seoFields.map(({ field, label }) => (
-          <label key={field}>{labels[label]}
-            <input value={draft.seo[field]} disabled={disabled} onChange={(event) => update({ seo: { ...sessionRef.current!.snapshot().draft.seo, [field]: event.target.value } })} />
-          </label>
-        ))}
-        <button type="button" disabled={disabled || !draft.coverId} onClick={() => update({ seo: {
-          ...sessionRef.current!.snapshot().draft.seo, ogImageId: draft.coverId,
-        } })}>{labels.useCoverAsOg}</button>
-        <input ref={ogInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void uploadImage(event, "og")} />
-        {mediaUploading === "og" && <p role="status">{labels.uploading} <progress max={100} value={uploadProgress} /> {Math.round(uploadProgress)}%</p>}
-        <button type="button" disabled={disabled} onClick={() => ogInput.current?.click()}>{draft.seo.ogImageId ? labels.replaceOgImage : labels.uploadOgImage}</button>
-        {draft.seo.ogImageId && <button type="button" disabled={disabled} onClick={() => update({ seo: {
-          ...sessionRef.current!.snapshot().draft.seo, ogImageId: null,
-        } })}>{labels.removeOgImage}</button>}
-        <section>
-          <h3>{labels.googlePreview}</h3>
-          <p>{draft.seo.metaTitle || draft.title}</p>
-          <p>{draft.seo.metaDescription || draft.excerpt}</p>
-        </section>
-        <section>
-          <h3>{labels.socialPreview}</h3>
-          {ogUrl && <img className="blog-draft-editor__preview-image" alt="" src={ogUrl} />}
-          <p>{draft.seo.ogTitle || draft.seo.metaTitle || draft.title}</p>
-          <p>{draft.seo.ogDescription || draft.seo.metaDescription || draft.excerpt}</p>
-        </section>
-      </details>
+      <div className="blog-draft-editor__layout">
+        <div className="blog-draft-editor__main">
+          <label className="blog-draft-editor__title">{labels.title}<input value={draft.title} disabled={disabled} onChange={(event) => update({ title: event.target.value })} /></label>
+          <label className="blog-draft-editor__excerpt">{labels.excerpt}<textarea value={draft.excerpt} disabled={disabled} onChange={(event) => update({ excerpt: event.target.value })} /></label>
+          <section className="blog-draft-editor__content">
+            <h2>{labels.blocks.richText.label}</h2>
+            <BlogBlocksEditor
+              value={draft.content}
+              onChange={(content) => update({ content })}
+              uploadMedia={(file, progress) => repository.uploadMedia(postId, file, progress)}
+              onUploadStateChange={(active) => { uploadingRef.current = active; setUploading(active); }}
+              onUseAsCover={(mediaId, alt, previewUrl) => {
+                if (previewUrl) setUploadedPreviews((previous) => ({ ...previous, [mediaId]: previewUrl }));
+                update({ coverId: mediaId, coverAlt: alt });
+              }}
+              getMediaPreview={async (mediaId) => {
+                const previews = await repository.getMediaPreviews(postId, [mediaId]);
+                const previewUrl = previews[mediaId];
+                if (!previewUrl) throw new Error(labels.previewUnavailable);
+                setUploadedPreviews((previous) => ({ ...previous, ...previews }));
+                return previewUrl;
+              }}
+              coverMediaId={draft.coverId}
+              mediaPreviews={{ ...mediaPreviews, ...uploadedPreviews }}
+              labels={labels.blocks}
+              disabled={disabled}
+            />
+          </section>
+        </div>
+        <aside className="blog-draft-editor__sidebar">
+          <section className="blog-draft-editor__card blog-draft-editor__cover">
+            <h2>{labels.cover}</h2>
+            <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void uploadImage(event, "cover")} />
+            {coverUrl ? <img src={coverUrl} alt={draft.coverAlt} /> : draft.coverId ? <p>{labels.previewUnavailable}</p> : null}
+            {mediaUploading === "cover" && <p role="status">{labels.uploading} <progress max={100} value={uploadProgress} /> {Math.round(uploadProgress)}%</p>}
+            <button className="blog-draft-editor__cover-button" type="button" disabled={disabled} onClick={() => coverInput.current?.click()}>{draft.coverId ? labels.replaceCover : labels.uploadCover}</button>
+            {draft.coverId && (
+              <>
+                <label>{labels.coverAlt}<input value={draft.coverAlt} disabled={disabled} onChange={(event) => update({ coverAlt: event.target.value })} /></label>
+                <button className="blog-draft-editor__secondary-button" type="button" disabled={disabled} onClick={() => update({ coverId: null, coverAlt: "" })}>{labels.removeCover}</button>
+              </>
+            )}
+          </section>
+          <section className="blog-draft-editor__card blog-draft-editor__metadata">
+            <label>{labels.slug}<input value={draft.slug} disabled={disabled} onChange={(event) => update({ slug: event.target.value })} /></label>
+            <label>{labels.categories}<input value={categoriesText} disabled={disabled} placeholder={labels.commaSeparated} onChange={(event) => {
+              setCategoriesText(event.target.value);
+              update({ categories: splitValues(event.target.value) });
+            }} /></label>
+            <label>{labels.tags}<input value={tagsText} disabled={disabled} placeholder={labels.commaSeparated} onChange={(event) => {
+              setTagsText(event.target.value);
+              update({ tags: splitValues(event.target.value) });
+            }} /></label>
+          </section>
+          <details className="blog-draft-editor__card blog-draft-editor__seo">
+            <summary>{labels.seo}</summary>
+            <button type="button" disabled={disabled} onClick={() => update({ seo: {
+              ...sessionRef.current!.snapshot().draft.seo,
+              metaTitle: draft.title,
+              metaDescription: draft.excerpt,
+              ogTitle: draft.title,
+              ogDescription: draft.excerpt,
+            } })}>{labels.autoSeo}</button>
+            {seoFields.map(({ field, label }) => (
+              <label key={field}>{labels[label]}
+                <input value={draft.seo[field]} disabled={disabled} onChange={(event) => update({ seo: { ...sessionRef.current!.snapshot().draft.seo, [field]: event.target.value } })} />
+              </label>
+            ))}
+            <button type="button" disabled={disabled || !draft.coverId} title={!draft.coverId ? labels.uploadCoverFirst : undefined} onClick={() => update({ seo: {
+              ...sessionRef.current!.snapshot().draft.seo, ogImageId: draft.coverId,
+            } })}>{labels.useCoverAsOg}</button>
+            {!draft.coverId && <small className="blog-draft-editor__field-hint">{labels.uploadCoverFirst}</small>}
+            <input ref={ogInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => void uploadImage(event, "og")} />
+            {mediaUploading === "og" && <p role="status">{labels.uploading} <progress max={100} value={uploadProgress} /> {Math.round(uploadProgress)}%</p>}
+            <button type="button" disabled={disabled} onClick={() => ogInput.current?.click()}>{draft.seo.ogImageId ? labels.replaceOgImage : labels.uploadOgImage}</button>
+            {draft.seo.ogImageId && <button type="button" disabled={disabled} onClick={() => update({ seo: {
+              ...sessionRef.current!.snapshot().draft.seo, ogImageId: null,
+            } })}>{labels.removeOgImage}</button>}
+            <section className="blog-draft-editor__seo-preview">
+              <h3>{labels.googlePreview}</h3>
+              <p>{draft.seo.metaTitle || draft.title}</p>
+              <p>{draft.seo.metaDescription || draft.excerpt}</p>
+            </section>
+            <section className="blog-draft-editor__seo-preview">
+              <h3>{labels.socialPreview}</h3>
+              {ogUrl && <img className="blog-draft-editor__preview-image" alt="" src={ogUrl} />}
+              <p>{draft.seo.ogTitle || draft.seo.metaTitle || draft.title}</p>
+              <p>{draft.seo.ogDescription || draft.seo.metaDescription || draft.excerpt}</p>
+            </section>
+          </details>
+        </aside>
+      </div>
       <div className="blog-draft-editor__actions">
-        <button type="button" disabled={disabled || state.status === "conflict" || state.status === "error"} onClick={() => void withLock(() => sessionRef.current!.flush())}>{labels.save}</button>
-        <button type="button" disabled={disabled || state.status === "conflict" || state.status === "error" || !!publishConflict} onClick={publish}>{publication ? labels.publishChanges : labels.publish}</button>
-        {publication && <button type="button" disabled={disabled || state.status === "conflict" || state.status === "error" || publishConflict} onClick={unpublish}>{labels.unpublish}</button>}
+        {actionNotice && <span className="blog-draft-editor__action-status" role="status">{actionNotice}</span>}
+        {publication && <button className="blog-draft-editor__secondary-button" type="button" disabled={disabled || state.status === "conflict" || state.status === "error" || publishConflict} onClick={unpublish}>{labels.unpublish}</button>}
+        <button className="blog-draft-editor__secondary-button" type="button" disabled={disabled || state.status === "conflict" || state.status === "error"} onClick={() => void withLock(async () => {
+          setOperationError("");
+          setActionNotice(labels.saving);
+          const saved = await sessionRef.current!.flush();
+          setActionNotice(saved ? labels.saveComplete : "");
+          return saved;
+        })}>{actionNotice === labels.saving ? labels.saving : labels.save}</button>
+        <button className="blog-draft-editor__publish-button" type="button" disabled={disabled || state.status === "conflict" || state.status === "error" || !!publishConflict} onClick={publish}>{actionNotice === labels.publishing ? labels.publishing : publication ? labels.publishChanges : labels.publish}</button>
       </div>
     </section>
   );
