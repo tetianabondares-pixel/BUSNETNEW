@@ -6,7 +6,7 @@
 |---|---|
 | `npm test` | 75/75 прошли; включая SQL с локальной core-схемой, ревизии, дублирование медиа, featured endpoint и trusted verifier с заглушками |
 | `npm run build` | прошёл; Vite сообщает о большом JS chunk (~1.55 MB minified) |
-| Landing blog teaser | Playwright с тремя тестовыми опубликованными постами: 3 карточки, выбранная locale URL; на ширине 375 px слайдбар не появляется |
+| Landing blog teaser | Playwright: 3 тестовые карточки и локализованные links; grid = 3/2/1/1 columns at 1440/768/375/320 px, no horizontal overflow. Production endpoint for uk/en/it returns `{"articles":[]}` while the blog is empty |
 | `git diff --check` | прошёл |
 | Медиа endpoint | локальные моки: активность публикации, 404/503, отсутствие кеширования, сигнатура и hash, отклонение неверного ввода; файл 5 MiB передан по локальному HTTP потоком. Реальный Storage, пределы платформы и потоковая передача на Vercel не проверены |
 | Локальная UI-проверка с тестовым репозиторием | проверены блоки, ссылки, обложка, SEO, перевод, копирование, сохранение, конфликт, SPA guard, корзина, мобильная ширина 375 px |
