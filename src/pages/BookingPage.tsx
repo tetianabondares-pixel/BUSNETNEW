@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { BusFront, Check, MapPin, Plus, X } from "lucide-react";
+import { BusFront, Check, ChevronDown, MapPin, Plus, Wallet, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/theme";
 import { FunctionsHttpError } from "@supabase/supabase-js";
@@ -161,6 +161,7 @@ export function BookingPage() {
   const [routeNames, setRouteNames] = useState({ from: "", to: "" });
   const [routeTimeZones, setRouteTimeZones] = useState({ from: "Europe/Kyiv", to: "Europe/Kyiv" });
   const [selectedTrip, setSelectedTrip] = useState<ProviderTrip | null>(null);
+  const [bookingTripDetailsExpanded, setBookingTripDetailsExpanded] = useState(false);
   const [passengers, setPassengers] = useState<Passenger[]>([emptyPassenger()]);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -228,6 +229,7 @@ export function BookingPage() {
   const openBookingDrawer = (trip: ProviderTrip) => {
     setSelectedTrip(trip);
     setBookingResult(null);
+    setBookingTripDetailsExpanded(false);
     setBookingError("");
     setShareMessage(null);
     const nextSearchParams = new URLSearchParams(searchParams);
@@ -654,6 +656,7 @@ export function BookingPage() {
         expiresAt: response.expiresAt ?? null,
         claimToken: response.claimToken ?? null,
       });
+      setBookingTripDetailsExpanded(true);
       setNeedsTripRefresh(false);
       if (response.claimToken && response.bookingId) {
         localStorage.setItem("busnet_pending_claim", JSON.stringify({
@@ -1041,32 +1044,59 @@ export function BookingPage() {
             </ol>
 
             <div className="booking-drawer__body">
-              <div className="booking-drawer__trip-summary">
-                <div>
-                  <span>{t("booking.route")}</span>
-                  <strong>{selectedTrip.departure_city} → {selectedTrip.arrival_city}</strong>
+              <section className="booking-drawer__trip-summary">
+                <button
+                  type="button"
+                  className="booking-drawer__trip-toggle"
+                  aria-expanded={bookingTripDetailsExpanded}
+                  aria-controls="booking-trip-details"
+                  onClick={() => setBookingTripDetailsExpanded((expanded) => !expanded)}
+                >
+                  <span className="booking-drawer__trip-overview">
+                    <span className="booking-drawer__trip-route">
+                      {selectedTrip.departure_city} → {selectedTrip.arrival_city}
+                    </span>
+                    <span className="booking-drawer__trip-departure">
+                      <span>{t("booking.stopDeparture")}</span>
+                      <time dateTime={`${toIsoDate(selectedTrip.departure_date) ?? ""}T${selectedTrip.departure_time}`}>
+                        {formatEuropeanDate(selectedTrip.departure_date)} · {formatEuropeanTime(selectedTrip.departure_time)}
+                      </time>
+                    </span>
+                  </span>
+                  <span className="booking-drawer__trip-price">
+                    <span>{t("booking.tripPriceLabel")}</span>
+                    <strong>
+                      {selectedTrip.price == null
+                        ? t("booking.priceUnavailable")
+                        : `${Number(selectedTrip.price)} ${selectedTrip.currency}`}
+                    </strong>
+                  </span>
+                  <ChevronDown
+                    className="booking-drawer__trip-chevron"
+                    size={20}
+                    aria-hidden="true"
+                  />
+                  <span className="booking-drawer__trip-action-label">
+                    {t(bookingTripDetailsExpanded ? "booking.hideTripDetails" : "booking.showTripDetails")}
+                  </span>
+                </button>
+                <div
+                  id="booking-trip-details"
+                  className="booking-drawer__trip-details"
+                  hidden={!bookingTripDetailsExpanded}
+                >
+                  <div className="booking-drawer__trip-detail">
+                    <span>{t("booking.stopArrival")}</span>
+                    <time dateTime={`${toIsoDate(selectedTrip.arrival_date) ?? ""}T${selectedTrip.arrival_time}`}>
+                      {formatEuropeanDate(selectedTrip.arrival_date)} · {formatEuropeanTime(selectedTrip.arrival_time)}
+                    </time>
+                  </div>
+                  <div className="booking-drawer__trip-detail">
+                    <span>{t("booking.travelDuration")}</span>
+                    <strong>{formatTripDuration(providerTripDuration)}</strong>
+                  </div>
                 </div>
-                <div>
-                  <span>{t("booking.date")}</span>
-                  <strong>
-                    {formatEuropeanDate(selectedTrip.departure_date)} · {formatEuropeanTime(selectedTrip.departure_time)}
-                    {" — "}
-                    {formatEuropeanDate(selectedTrip.arrival_date)} · {formatEuropeanTime(selectedTrip.arrival_time)}
-                  </strong>
-                </div>
-                <div>
-                  <span>{t("booking.travelDuration")}</span>
-                  <strong>{formatTripDuration(providerTripDuration)}</strong>
-                </div>
-                <div className="booking-drawer__price-row">
-                  <span>{t("booking.tripPriceLabel")}</span>
-                  <strong className="booking-drawer__price">
-                    {selectedTrip.price == null
-                      ? t("booking.priceUnavailable")
-                      : `${Number(selectedTrip.price)} ${selectedTrip.currency}`}
-                  </strong>
-                </div>
-              </div>
+              </section>
 
               {bookingResult ? (
                 <div className="booking-drawer__success" role="status" aria-live="polite">
@@ -1076,7 +1106,13 @@ export function BookingPage() {
                   <strong>{t("booking.bookingNumber")}: {bookingResult.bookingNumber}</strong>
                   <strong>{t("booking.total")}: {bookingResult.totalAmount} {bookingResult.currency}</strong>
                   {selectedTrip.can_book_with_payment_at_boarding && (
-                    <p className="booking-drawer__payment-note">{t("booking.paymentAtBoarding")}</p>
+                    <div className="booking-drawer__payment-note">
+                      <Wallet size={19} aria-hidden="true" />
+                      <span>
+                        <strong>{t("booking.paymentAtBoardingLabel")}</strong>
+                        <span>{t("booking.paymentAtBoarding")}</span>
+                      </span>
+                    </div>
                   )}
                   <button
                     type="button"
@@ -1089,12 +1125,17 @@ export function BookingPage() {
               ) : (
                 <>
                   {selectedTrip.can_book_with_payment_at_boarding && (
-                    <p className="booking-drawer__payment-note">{t("booking.paymentAtBoarding")}</p>
+                    <div className="booking-drawer__payment-note">
+                      <Wallet size={19} aria-hidden="true" />
+                      <span>
+                        <strong>{t("booking.paymentAtBoardingLabel")}</strong>
+                        <span>{t("booking.paymentAtBoarding")}</span>
+                      </span>
+                    </div>
                   )}
                   {authLoading && <p className="booking-drawer__form-note" role="status">{t("booking.checkingAccount")}</p>}
                   {bookingError && <p className="booking-drawer__error" role="alert">{bookingError}</p>}
                   <form className="booking-page__passenger-form" onSubmit={submitBooking}>
-                    <h3 className="booking-page__form-title">{t("booking.passengerDetails")}</h3>
                     {passengers.length > 1 && <p className="booking-page__form-note">{t("booking.contactShared")}</p>}
                     {passengers.map((passenger, index) => (
                       <fieldset

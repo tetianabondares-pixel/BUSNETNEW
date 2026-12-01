@@ -1,0 +1,29 @@
+# BUSNET Blog
+
+Дата обновления: 2026-12-01.
+
+## Текущее состояние
+
+- Админский раздел `/admin/blog` встроен в кабинет и подключён к Supabase repository. Доступ ограничен ролями `super_admin`, `admin`, `content_manager`.
+- Подготовлены публичные SSR страницы, sitemap/RSS, media endpoint и отдельный `blog-verify-media` Edge Function.
+- Production SQL и Edge verifier применены. Последняя проверка показала 0 статей, 0 медиа и 0 активных публикаций.
+- `npm test` проходит (70/70); production build проходит с предупреждением Vite о JS chunk 1.54 MB.
+- Vercel deployment и smoke test публичных URL ещё не выполнены. Реальный admin JWT upload/publish flow не проверен.
+- Production backup/PITR и внешняя копия с успешным restore не подтверждены. Владелец осведомлён и разрешил продолжать.
+- Имена/версии production migration history отличаются от локальных файлов. Не запускать `supabase db push`, пока history не сверена и не reconciled.
+
+## Документы
+
+- [Архитектура](ARCHITECTURE.md)
+- [Предлагаемая схема](DATABASE_SCHEMA.md)
+- [Роли и RLS](RLS_SECURITY.md)
+- [Контракты RPC](RPC_FUNCTIONS.md)
+- [Изображения](STORAGE.md)
+- [Маршруты и репозитории](API.md)
+- [SEO и AI-поиск](SEO_AI.md)
+- [Рабочий процесс](EDITOR_WORKFLOW.md)
+- [Развёртывание](DEPLOYMENT.md)
+- [Результаты проверок](TEST_REPORT.md)
+- [Отчёт для владельца](OWNER_REPORT.md)
+
+Файлы в `proposals/` — исторические проектные черновики, не применять в production; фактически применённые изменения перечислены в [плане завершения](BLOG_COMPLETION_PLAN.md).

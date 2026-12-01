@@ -266,6 +266,7 @@ export function BusiProfilePeek({
   onOpenQuickActions,
   onOpenWorkspace,
   onOpenChat,
+  isModal,
   style,
 }: {
   data: BusiProfileData;
@@ -276,6 +277,7 @@ export function BusiProfilePeek({
   onOpenQuickActions: () => void;
   onOpenWorkspace: () => void;
   onOpenChat: () => void;
+  isModal: boolean;
   style?: CSSProperties;
 }) {
   const headerTouchRef = useTouchGestures<HTMLElement>({
@@ -293,7 +295,10 @@ export function BusiProfilePeek({
       id="busi-profile-peek-card"
       className="busi-profile-peek"
       aria-label="BUSI — AI-асистент BUSNET"
+      aria-modal={isModal || undefined}
+      role="dialog"
       style={style}
+      tabIndex={-1}
     >
       <header className="busi-profile-peek__header" ref={headerTouchRef}>
         <span className="busi-profile-peek__brand">

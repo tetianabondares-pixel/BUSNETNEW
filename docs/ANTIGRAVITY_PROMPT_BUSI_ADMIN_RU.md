@@ -23,7 +23,7 @@ BUSI должен выглядеть как узнаваемый персона�
 - Admin UI и BUSI реализованы преимущественно в `src/pages/admin/AdminDashboardPage.tsx`, с профильной логикой в `src/pages/admin/BusiProfile.tsx` и сервисами в `src/lib/`.
 - Серверный текстовый чат находится в `supabase/functions/assistant-chat/index.ts`; адаптер AL-TRANS — в `supabase/functions/altrans-adapter/`.
 - В репозитории есть реальные тесты; запуск: `npm test`. Production-сборка: `npm run build`.
-- Frontend использует Vercel. На дату снимка production frontend развёрнут по адресу `https://busnet-ua.vercel.app`; текущую конфигурацию проекта проверяй перед новым deploy.
+- Frontend использует Vercel. Владелец указал проект `tetianabondares-4223/busnetnew` и домен `https://www.busnetua.it`; доступ и конфигурацию проекта проверяй перед новым deploy.
 - Наличие файла миграции или Edge Function в Git не доказывает, что соответствующее изменение применено в production.
 
 ### 3. Что уже есть в административном кабинете

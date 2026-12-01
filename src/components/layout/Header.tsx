@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, User, Moon, Sun } from "lucide-react";
+import { ArrowLeft, ShieldCheck, User, Moon, Sun } from "lucide-react";
 import { useTheme } from "@/theme";
 import { BusnetLogo } from "@/components/BusnetLogo";
 import { supabase } from "@/lib/supabase";
@@ -12,6 +12,9 @@ export function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const isDark = resolved === "dark";
   const isPassengerAuthPage = pathname === "/auth" || pathname === "/login" || pathname === "/register";
   const isLandingPage = pathname === "/";
@@ -26,11 +29,25 @@ export function Header() {
 
   useEffect(() => {
     let active = true;
+    const syncSession = async (userId: string | null) => {
+      if (!active) return;
+      setIsSignedIn(Boolean(userId));
+      if (!userId) {
+        setIsAdmin(false);
+        return;
+      }
+      const { data: profile } = await supabase
+        .from("admin_profiles")
+        .select("active")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (active) setIsAdmin(Boolean(profile?.active));
+    };
     supabase.auth.getSession().then(({ data }) => {
-      if (active) setIsSignedIn(Boolean(data.session));
+      void syncSession(data.session?.user.id ?? null);
     });
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setIsSignedIn(Boolean(session));
+      void syncSession(session?.user.id ?? null);
     });
     return () => {
       active = false;
@@ -38,9 +55,32 @@ export function Header() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") setMenuOpen(false);
+      } else if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => setMenuOpen(false), [pathname]);
+
   const handleAccountNavigation = () => {
     if (!isSignedIn) {
       navigate("/auth");
+      return;
+    }
+    if (isAdmin) {
+      setMenuOpen((open) => !open);
       return;
     }
     navigate("/account");
@@ -219,8 +259,11 @@ export function Header() {
             <span>{t("nav.backToLanding")}</span>
           </Link>
         ) : (
+          <div ref={menuRef} style={{ position: "relative" }}>
           <button
             type="button"
+            aria-haspopup={isAdmin ? "menu" : undefined}
+            aria-expanded={isAdmin ? menuOpen : undefined}
             onClick={handleAccountNavigation}
             style={{
               display: "inline-flex",
@@ -252,6 +295,51 @@ export function Header() {
             <User size={14} color={isDark ? "#38BDF8" : "#087DFF"} />
             <span>{isSignedIn ? t("nav.account") : t("nav.passengerLogin")}</span>
           </button>
+          {isAdmin && menuOpen && (
+            <div
+              role="menu"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 8px)",
+                right: 0,
+                minWidth: "220px",
+                padding: "0.35rem",
+                borderRadius: "12px",
+                zIndex: 50,
+                background: isDark ? "#0B1C31" : "#FFFFFF",
+                border: `1px solid ${isDark ? "rgba(56, 189, 248, 0.35)" : "rgba(8, 125, 255, 0.22)"}`,
+                boxShadow: "0 12px 28px rgba(16, 24, 40, 0.22)",
+              }}
+            >
+              {[
+                { to: "/admin", label: t("nav.adminPanel"), Icon: ShieldCheck },
+                { to: "/account", label: t("nav.passengerAccount"), Icon: User },
+              ].map(({ to, label, Icon }) => (
+                <Link
+                  key={to}
+                  role="menuitem"
+                  to={to}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.55rem",
+                    padding: "0.6rem 0.75rem",
+                    borderRadius: "8px",
+                    fontSize: "0.82rem",
+                    fontWeight: 500,
+                    textDecoration: "none",
+                    color: isDark ? "#F4F7FB" : "#344054",
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = isDark ? "rgba(56, 189, 248, 0.14)" : "rgba(8, 125, 255, 0.08)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                >
+                  <Icon size={15} color={isDark ? "#38BDF8" : "#087DFF"} />
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+          </div>
         )}
       </div>
     </header>

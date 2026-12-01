@@ -5,11 +5,88 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/blog",
+      "destination": "/api/blog?kind=root"
+    },
+    {
+      "source": "/blog/:locale",
+      "destination": "/api/blog?kind=list&locale=:locale"
+    },
+    {
+      "source": "/blog/:locale/:slug",
+      "destination": "/api/blog?kind=article&locale=:locale&slug=:slug"
+    },
+    {
+      "source": "/blog/:path*",
+      "destination": "/api/blog?kind=unknown"
+    },
+    {
+      "source": "/blog-media/:publicId/:contentHash",
+      "destination": "/api/blog-media?publicId=:publicId&contentHash=:contentHash"
+    },
+    {
+      "source": "/blog-media/:path*",
+      "destination": "/api/blog-media"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/blog?kind=sitemap"
+    },
+    {
+      "source": "/rss.xml",
+      "destination": "/api/blog?kind=rss"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/admin/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/account/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/auth/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/login",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/register",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
     {
       "source": "/",
       "headers": [

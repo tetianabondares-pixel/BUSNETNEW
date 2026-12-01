@@ -1,0 +1,9 @@
+# BUSNET UA
+
+> BUSNET UA helps passengers search for bus trips in Europe.
+
+## Public pages
+
+- [BUSNET UA](https://www.busnetua.it/): bus trip search and travel information.
+- [Trip search](https://www.busnetua.it/#trip-search): search for available bus trips.
+- [Frequently asked questions](https://www.busnetua.it/#faq): information for passengers.

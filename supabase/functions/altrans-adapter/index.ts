@@ -60,11 +60,51 @@ type ProviderLogContext = {
   travelDate?: string;
 };
 
+function canonicalizeFingerprintValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeFingerprintValue);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => [key, canonicalizeFingerprintValue(item)]),
+  );
+}
+
+async function fingerprint(value: unknown): Promise<string> {
+  const serialized = JSON.stringify(canonicalizeFingerprintValue(value)) ?? "null";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(serialized));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function requestBodyFingerprintValue(body: BodyInit | null | undefined) {
+  if (body == null) return { supported: true, value: null };
+  if (typeof body === "string") {
+    try {
+      return { supported: true, value: JSON.parse(body) as unknown };
+    } catch {
+      return { supported: true, value: body };
+    }
+  }
+  if (body instanceof URLSearchParams) return { supported: true, value: body.toString() };
+  if (body instanceof Blob) return { supported: true, value: Array.from(new Uint8Array(await body.arrayBuffer())) };
+  if (body instanceof ArrayBuffer) return { supported: true, value: Array.from(new Uint8Array(body)) };
+  if (ArrayBuffer.isView(body)) {
+    return {
+      supported: true,
+      value: Array.from(new Uint8Array(body.buffer, body.byteOffset, body.byteLength)),
+    };
+  }
+  return { supported: false, value: null };
+}
+
 async function logProviderRequest(
   operation: string,
   status: number,
   errorCode: string | null,
   context: ProviderLogContext,
+  requestFingerprint: string | null,
+  responseFingerprint: string | null,
+  requestedAt: string,
 ) {
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -82,10 +122,13 @@ async function logProviderRequest(
       operation,
       route_key: context.routeKey ?? null,
       travel_date: context.travelDate ?? null,
+      request_fingerprint: requestFingerprint,
+      response_fingerprint: responseFingerprint,
       status: errorCode ? "error" : "success",
       response_code: status,
       cache_hit: false,
       error_code: errorCode,
+      requested_at: requestedAt,
       completed_at: new Date().toISOString(),
     });
     if (error) {
@@ -107,11 +150,22 @@ async function providerRequest(
   init: RequestInit,
   context: ProviderLogContext = {},
 ) {
+  const requestedAt = new Date().toISOString();
   const base = (Deno.env.get("ALTRANS_API_BASE") ?? "https://al-trans.com.ua").replace(/\/+$/, "");
+  const bodyForFingerprint = await requestBodyFingerprintValue(init.body);
+  const requestFingerprint = bodyForFingerprint.supported
+    ? await fingerprint({
+      method: (init.method ?? "GET").toUpperCase(),
+      base,
+      path,
+      body: bodyForFingerprint.value,
+      context,
+    })
+    : null;
   const apiKey = Deno.env.get("ALTRANS_API_KEY");
 
   if (!apiKey) {
-    await logProviderRequest(path, 503, "ALTRANS_NOT_CONFIGURED", context);
+    await logProviderRequest(path, 503, "ALTRANS_NOT_CONFIGURED", context, requestFingerprint, null, requestedAt);
     return { ok: false, status: 503, body: null, errorCode: "ALTRANS_NOT_CONFIGURED" };
   }
 
@@ -130,10 +184,13 @@ async function providerRequest(
     });
     const text = await response.text();
     let body: unknown = null;
+    let responseFingerprint: string;
     try {
       body = text ? JSON.parse(text) : null;
+      responseFingerprint = await fingerprint({ format: "json", body });
     } catch {
-      await logProviderRequest(path, 502, "ALTRANS_INVALID_RESPONSE", context);
+      responseFingerprint = await fingerprint({ format: "text", body: text });
+      await logProviderRequest(path, 502, "ALTRANS_INVALID_RESPONSE", context, requestFingerprint, responseFingerprint, requestedAt);
       return { ok: false, status: 502, body: null, errorCode: "ALTRANS_INVALID_RESPONSE" };
     }
 
@@ -143,14 +200,19 @@ async function providerRequest(
       body,
       errorCode: response.ok ? null : "ALTRANS_UNAVAILABLE",
     };
-    await logProviderRequest(path, result.status, result.errorCode, context);
+    const logErrorCode = !response.ok
+      ? "ALTRANS_UNAVAILABLE"
+      : asRecord(body)?.success === false
+        ? "ALTRANS_PROVIDER_REJECTED"
+        : null;
+    await logProviderRequest(path, result.status, logErrorCode, context, requestFingerprint, responseFingerprint, requestedAt);
     return result;
   } catch (error) {
     console.error("AL-TRANS request failed", {
       path,
       error: error instanceof Error ? error.name : "unknown",
     });
-    await logProviderRequest(path, 502, "ALTRANS_UNAVAILABLE", context);
+    await logProviderRequest(path, 502, "ALTRANS_UNAVAILABLE", context, requestFingerprint, null, requestedAt);
     return { ok: false, status: 502, body: null, errorCode: "ALTRANS_UNAVAILABLE" };
   } finally {
     clearTimeout(timeout);

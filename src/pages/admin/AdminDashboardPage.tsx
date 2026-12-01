@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useDeleteExperience } from "@/components/GlobalDeleteExperience";
 import {
@@ -59,6 +59,7 @@ import {
   filterSchedulesForDirectedRoute,
   getUniqueDepartureWeekdays,
 } from "@/lib/routeScheduleMatching";
+import { groupProviderLogs, type ProviderLogGroup } from "@/lib/providerLogGrouping";
 import {
   loadAdminPassengerCard,
   searchAdminPassengers,
@@ -71,12 +72,16 @@ import { AdminOverviewCharts } from "@/pages/admin/AdminOverviewCharts";
 import { BusiProfilePanel, BusiProfilePeek, useBusiProfileData } from "@/pages/admin/BusiProfile";
 import { KnowledgeCenterPanel } from "@/pages/admin/KnowledgeCenterPanel";
 import { useTouchGestures } from "@/lib/useTouchGestures";
+import { blogLabels } from "@/features/blog/blog-labels";
+import { BlogAdminRouteGuard } from "@/features/blog/BlogAdminRouteGuard";
+import { SupabaseBlogRepository } from "@/features/blog/supabase-blog-repository";
 import "./AdminDashboardPage.css";
 
-type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "audit" | "settings";
+type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings";
 type AdminRole = "super_admin" | "admin" | "content_manager" | "support" | "provider_operator";
 type DataSection = "stats" | "bookings" | "passengers" | "cancellations" | "providerLogs" | "routes" | "locations" | "popularRoutes" | "publicContent" | "auditLogs" | "settings" | "notifications";
 type BookingCategory = "all" | "attention" | "upcoming" | "completed" | "cancelled";
+type ProviderLogFilter = "all" | "success" | "errors";
 
 const ADMIN_PATHS: Record<string, Tab> = {
   "/admin/bookings": "bookings",
@@ -87,14 +92,15 @@ const ADMIN_PATHS: Record<string, Tab> = {
   "/admin/locations": "locations",
   "/admin/popular-routes": "popular",
   "/admin/content": "content",
+  "/admin/blog": "blog",
   "/admin/audit": "audit",
   "/admin/settings": "settings",
 };
 
 const ROLE_TABS: Record<AdminRole, Tab[]> = {
-  super_admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "audit", "settings"],
-  admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "audit", "settings"],
-  content_manager: ["locations", "popular", "content"],
+  super_admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings"],
+  admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings"],
+  content_manager: ["locations", "popular", "content", "blog"],
   support: ["overview", "bookings", "passengers", "cancellations", "audit"],
   provider_operator: ["catalog", "routes", "locations"],
 };
@@ -109,6 +115,7 @@ const TAB_PATHS: Record<Tab, string> = {
   locations: "/admin/locations",
   popular: "/admin/popular-routes",
   content: "/admin/content",
+  blog: "/admin/blog",
   audit: "/admin/audit",
   settings: "/admin/settings",
 };
@@ -148,9 +155,18 @@ type ProviderLogRow = {
   response_code: number | null;
   cache_hit: boolean;
   error_code: string | null;
+  request_fingerprint: string | null;
+  response_fingerprint: string | null;
   requested_at: string;
   completed_at: string | null;
 };
+
+function getLocalDayIsoRange() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
 
 type RouteRow = {
   id: string;
@@ -332,7 +348,7 @@ type RobotPanelMode = "profile" | "quick-actions" | "chat" | "workspace";
 type AgentWorkspaceTab = "tasks" | "reports" | "activity" | "capabilities" | "knowledge";
 
 function getRobotPositionBounds(width: number, height: number) {
-  const mobile = width <= 680;
+  const mobile = width <= 900;
   const size = mobile ? 48 : 88;
   return {
     size,
@@ -646,6 +662,7 @@ export function AdminDashboardPage() {
   const [actionMessage, setActionMessage] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
+  const [lastSuccessfulCatalogSyncAt, setLastSuccessfulCatalogSyncAt] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [bookingSearch, setBookingSearch] = useState("");
   const [bookingStatusFilter, setBookingStatusFilter] = useState("");
@@ -677,6 +694,17 @@ export function AdminDashboardPage() {
   const [cancellationResolutionNote, setCancellationResolutionNote] = useState("");
   const [supportAgents, setSupportAgents] = useState<SupportAgent[]>([]);
   const [providerLogs, setProviderLogs] = useState<ProviderLogRow[]>([]);
+  const [providerLogFilter, setProviderLogFilter] = useState<ProviderLogFilter>("all");
+  const [providerLogHistoryExpanded, setProviderLogHistoryExpanded] = useState(false);
+  const [providerLogsPage, setProviderLogsPage] = useState(0);
+  const [providerLogsTotal, setProviderLogsTotal] = useState(0);
+  const [providerLogsLoading, setProviderLogsLoading] = useState(false);
+  const [providerLogStats, setProviderLogStats] = useState({
+    errorsToday: null as number | null,
+    requestsToday: null as number | null,
+  });
+  const [providerLogStatsError, setProviderLogStatsError] = useState(false);
+  const providerLogLoadRequestRef = useRef(0);
   const [routes, setRoutes] = useState<RouteRow[]>([]);
   const [routeSearch, setRouteSearch] = useState("");
   const [routeViewMode, setRouteViewMode] = useState<"list" | "cards">("list");
@@ -732,6 +760,9 @@ export function AdminDashboardPage() {
     }
   });
   const [hubOpen, setHubOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches,
+  );
   const [hubQuery, setHubQuery] = useState("");
   const [robotPanelMode, setRobotPanelMode] = useState<RobotPanelMode>("quick-actions");
   const [agentWorkspaceTab, setAgentWorkspaceTab] = useState<AgentWorkspaceTab>("tasks");
@@ -788,23 +819,38 @@ export function AdminDashboardPage() {
     return () => window.removeEventListener("resize", clampRobotPosition);
   }, []);
 
-  // Lock background scroll when mobile sidebar drawer is open
+  useEffect(() => {
+    const mobileViewport = window.matchMedia("(max-width: 900px)");
+    const updateViewport = () => setIsMobileViewport(mobileViewport.matches);
+    mobileViewport.addEventListener("change", updateViewport);
+    return () => mobileViewport.removeEventListener("change", updateViewport);
+  }, []);
+
+  // Lock background scroll while a mobile drawer or BUSI sheet is open.
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (mobileMenuOpen) {
+    const originalOverflow = document.body.style.overflow;
+    const originalTouchAction = document.body.style.touchAction;
+    const shouldLockScroll = mobileMenuOpen || (isMobileViewport && (hubOpen || busiProfilePeekOpen));
+    if (shouldLockScroll) {
       document.body.style.overflow = "hidden";
-      document.body.style.touchAction = "none";
+      document.body.style.touchAction = mobileMenuOpen ? "none" : originalTouchAction;
     } else {
-      document.body.style.overflow = "";
-      document.body.style.touchAction = "";
+      document.body.style.overflow = originalOverflow;
+      document.body.style.touchAction = originalTouchAction;
     }
     return () => {
-      document.body.style.overflow = "";
-      document.body.style.touchAction = "";
+      document.body.style.overflow = originalOverflow;
+      document.body.style.touchAction = originalTouchAction;
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, hubOpen, busiProfilePeekOpen, isMobileViewport]);
 
   const toggleBusiMobile = () => {
+    if (busiProfilePeekTimerRef.current !== null) {
+      window.clearTimeout(busiProfilePeekTimerRef.current);
+      busiProfilePeekTimerRef.current = null;
+    }
+    setRobotGreetingOpen(false);
     if (hubOpen) {
       setHubOpen(false);
       setBusiProfilePeekOpen(false);
@@ -816,9 +862,63 @@ export function AdminDashboardPage() {
   };
   const hubPanelRef = useRef<HTMLDivElement>(null);
   const robotButtonRef = useRef<HTMLButtonElement>(null);
+  const busiModalWasOpenRef = useRef(false);
+  const busiModalReturnFocusRef = useRef<HTMLElement | null>(null);
   const robotDragStartRef = useRef<{ x: number; y: number } | null>(null);
   const robotDragRef = useRef(false);
   const robotMovedRef = useRef(false);
+  useEffect(() => {
+    const modalOpen = isMobileViewport && (hubOpen || busiProfilePeekOpen);
+    if (!modalOpen) {
+      if (busiModalWasOpenRef.current) {
+        busiModalWasOpenRef.current = false;
+        busiModalReturnFocusRef.current?.focus();
+        busiModalReturnFocusRef.current = null;
+      }
+      return;
+    }
+
+    if (!busiModalWasOpenRef.current) {
+      const activeElement = document.activeElement;
+      busiModalReturnFocusRef.current = activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : robotButtonRef.current;
+      busiModalWasOpenRef.current = true;
+    }
+
+    const panel = hubOpen
+      ? hubPanelRef.current
+      : document.getElementById("busi-profile-peek-card");
+    if (!panel) return;
+
+    const getFocusableElements = () => Array.from(panel.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )).filter((element) => element.getClientRects().length > 0);
+    getFocusableElements()[0]?.focus();
+
+    const trapTabFocus = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const focusableElements = getFocusableElements();
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", trapTabFocus);
+    return () => document.removeEventListener("keydown", trapTabFocus);
+  }, [isMobileViewport, hubOpen, busiProfilePeekOpen]);
+
   const getRobotPositionFromPointer = (x: number, y: number) => {
     const bounds = getRobotPositionBounds(window.innerWidth, window.innerHeight);
     return {
@@ -1019,11 +1119,11 @@ export function AdminDashboardPage() {
       setRole(profile.role as AdminRole);
       setAuthorized(true);
       const roleSections: Partial<Record<AdminRole, Array<() => Promise<void>>>> = {
-        super_admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
-        admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
+        super_admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
+        admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
         support: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadAuditLogs],
         content_manager: [loadLocations, loadPopularRoutes, loadPublicContent],
-        provider_operator: [loadProviderLogs, loadRoutes, loadLocations],
+        provider_operator: [loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations],
       };
       await Promise.allSettled((roleSections[profile.role as AdminRole] ?? []).map((load) => load()));
       if (!cancelled) setLoading(false);
@@ -1196,19 +1296,70 @@ export function AdminDashboardPage() {
     setCancellations(data as unknown as CancellationRow[]);
   };
 
-  const loadProviderLogs = async () => {
-    const { data, error } = await supabase
+  const loadProviderLogs = async (
+    page = 0,
+    filter = providerLogFilter,
+    expanded = providerLogHistoryExpanded,
+  ) => {
+    const requestId = ++providerLogLoadRequestRef.current;
+    const pageSize = expanded ? 25 : 10;
+    setProviderLogsLoading(true);
+    let query = supabase
       .from("provider_request_logs")
-      .select("id,provider,operation,route_key,travel_date,status,response_code,cache_hit,error_code,requested_at,completed_at")
+      .select("id,provider,operation,route_key,travel_date,status,response_code,cache_hit,error_code,request_fingerprint,response_fingerprint,requested_at,completed_at", { count: "exact" });
+
+    if (filter === "success") query = query.eq("status", "success").is("error_code", null);
+    if (filter === "errors") query = query.eq("status", "error");
+
+    const { data, error, count } = await query
       .order("requested_at", { ascending: false })
-      .limit(50);
-    if (error || !data) {
+      .order("id", { ascending: false })
+      .range(page * pageSize, (page + 1) * pageSize - 1);
+    if (requestId !== providerLogLoadRequestRef.current) return;
+    if (error || !data || count === null) {
       setLoadErrors((current) => ({ ...current, providerLogs: t("admin.loadFailed") }));
       setProviderLogs([]);
+      setProviderLogsTotal(0);
+      setProviderLogsLoading(false);
       return;
     }
     setLoadErrors((current) => ({ ...current, providerLogs: undefined }));
     setProviderLogs(data as unknown as ProviderLogRow[]);
+    setProviderLogsTotal(count);
+    setProviderLogsLoading(false);
+  };
+
+  const loadProviderLogSummary = async () => {
+    const { start, end } = getLocalDayIsoRange();
+    const [requestsResult, errorsResult, syncResult] = await Promise.all([
+      supabase
+        .from("provider_request_logs")
+        .select("id", { count: "exact", head: true })
+        .gte("requested_at", start)
+        .lt("requested_at", end),
+      supabase
+        .from("provider_request_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "error")
+        .gte("requested_at", start)
+        .lt("requested_at", end),
+      supabase.rpc("admin_last_catalog_sync"),
+    ]);
+
+    setProviderLogStats({
+      requestsToday: requestsResult.error || requestsResult.count === null ? null : requestsResult.count,
+      errorsToday: errorsResult.error || errorsResult.count === null ? null : errorsResult.count,
+    });
+    setProviderLogStatsError(Boolean(
+      requestsResult.error || requestsResult.count === null ||
+      errorsResult.error || errorsResult.count === null ||
+      syncResult.error
+    ));
+    if (!syncResult.error && typeof syncResult.data === "string") {
+      setLastSuccessfulCatalogSyncAt((current) =>
+        !current || Date.parse(syncResult.data) > Date.parse(current) ? syncResult.data : current
+      );
+    }
   };
 
   const loadSupportAgents = async () => {
@@ -2152,6 +2303,7 @@ export function AdminDashboardPage() {
         schedules: data.importedSchedules,
         stops: data.importedScheduleStops,
       }));
+      setLastSuccessfulCatalogSyncAt(new Date().toISOString());
       const { error: auditError } = await supabase.rpc("log_admin_action", {
         p_action: "catalog_sync_completed",
         p_target_type: "catalog",
@@ -2164,7 +2316,12 @@ export function AdminDashboardPage() {
         },
       });
       if (auditError) setActionMessage(t("admin.auditWriteFailed"));
-      await Promise.all([loadStats(), loadProviderLogs(), loadRoutes()]);
+      await Promise.all([
+        loadStats(),
+        loadProviderLogs(providerLogsPage, providerLogFilter, providerLogHistoryExpanded),
+        loadProviderLogSummary(),
+        loadRoutes(),
+      ]);
     } catch {
       setSyncMessage(t("admin.catalogSyncFailed"));
     } finally {
@@ -2566,6 +2723,7 @@ export function AdminDashboardPage() {
     ].some((value) => value.toLowerCase().includes(query));
   });
 
+  const blogLocale = i18n.language?.startsWith("en") ? "en" : i18n.language?.startsWith("it") ? "it" : "uk";
   const allNavItems: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard; roles: AdminRole[] }> = [
     { id: "overview", label: t("admin.tabs.overview"), icon: LayoutDashboard, roles: ["super_admin", "admin", "support"] },
     { id: "bookings", label: t("admin.tabs.bookings"), icon: TicketCheck, roles: ["super_admin", "admin", "support"] },
@@ -2576,11 +2734,90 @@ export function AdminDashboardPage() {
     { id: "locations", label: t("admin.tabs.locations"), icon: MapIcon, roles: ["super_admin", "admin", "content_manager", "provider_operator"] },
     { id: "popular", label: t("admin.tabs.popular"), icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
     { id: "content", label: t("admin.tabs.content"), icon: Settings, roles: ["super_admin", "admin", "content_manager"] },
+    { id: "blog", label: blogLabels[blogLocale].sectionTitle, icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
     { id: "audit", label: t("admin.tabs.audit"), icon: Users, roles: ["super_admin", "admin", "support"] },
     { id: "settings", label: t("admin.tabs.settings"), icon: Settings, roles: ["super_admin", "admin"] },
   ];
   const navItems = allNavItems.filter((item) => item.roles.includes(role as AdminRole));
   const unreadNotificationCount = notifications.filter((item) => !item.read_at).length;
+  const providerLogGroups = groupProviderLogs(providerLogs);
+  const providerLogPageSize = providerLogHistoryExpanded ? 25 : 10;
+  const formatProviderLogDate = (value: string) => new Date(value).toLocaleString(i18n.language);
+  const getProviderOperationLabel = (operation: string) => {
+    const operationName = operation.split("/").filter(Boolean).pop() || operation;
+    const operationKeys: Record<string, string> = {
+      routes: "admin.providerOperationRoutes",
+      route_details_key: "admin.providerOperationRouteDetails",
+      search_trips: "admin.providerOperationSearchTrips",
+    };
+    const translationKey = operationKeys[operationName];
+    return translationKey ? t(translationKey) : operationName;
+  };
+  const getProviderLogErrorMessage = (errorCode: string) => {
+    const errorKeys: Record<string, string> = {
+      ALTRANS_NOT_CONFIGURED: "admin.providerLogErrorNotConfigured",
+      ALTRANS_INVALID_RESPONSE: "admin.providerLogErrorInvalidResponse",
+      ALTRANS_UNAVAILABLE: "admin.providerLogErrorUnavailable",
+      ALTRANS_PROVIDER_REJECTED: "admin.providerLogErrorProviderRejected",
+    };
+    const translationKey = errorKeys[errorCode];
+    return translationKey ? t(translationKey) : t("admin.providerLogUnknownError", { code: errorCode });
+  };
+  const getProviderLogStatusLabel = (log: ProviderLogRow) =>
+    log.status === "success" && !log.error_code
+      ? t("admin.providerLogStatusSuccess")
+      : t("admin.providerLogStatusError");
+  const applyProviderLogFilter = (filter: ProviderLogFilter) => {
+    setProviderLogFilter(filter);
+    setProviderLogsPage(0);
+    void loadProviderLogs(0, filter, providerLogHistoryExpanded);
+  };
+  const setProviderLogHistory = (expanded: boolean) => {
+    setProviderLogHistoryExpanded(expanded);
+    setProviderLogsPage(0);
+    void loadProviderLogs(0, providerLogFilter, expanded);
+  };
+  const goToProviderLogPage = (page: number) => {
+    setProviderLogsPage(page);
+    void loadProviderLogs(page, providerLogFilter, providerLogHistoryExpanded);
+  };
+  const renderProviderLogDetails = (group: ProviderLogGroup<ProviderLogRow>) => (
+    <details className="admin-dashboard__provider-log-details">
+      <summary>
+        {group.count > 1
+          ? t("admin.providerLogGroupDetails", { count: group.count })
+          : t("admin.logDetails")}
+      </summary>
+      <dl className="admin-dashboard__provider-log-shared-details">
+        <div><dt>{t("admin.table.operation")}</dt><dd>{getProviderOperationLabel(group.latest.operation)} <code>{group.latest.operation}</code></dd></div>
+        <div><dt>{t("admin.table.provider")}</dt><dd>{group.latest.provider}</dd></div>
+        <div><dt>{t("admin.table.route")}</dt><dd><code>{group.latest.route_key || "—"}</code></dd></div>
+        <div><dt>{t("admin.table.travelDate")}</dt><dd>{group.latest.travel_date || "—"}</dd></div>
+      </dl>
+      <ol className="admin-dashboard__provider-log-history">
+        {group.logs.map((log) => (
+          <li key={log.id}>
+            <div className="admin-dashboard__provider-log-history-heading">
+              <span className={`admin-dashboard__status ${log.status === "success" && !log.error_code ? "admin-dashboard__status--confirmed" : "admin-dashboard__status--cancelled"}`}>
+                {getProviderLogStatusLabel(log)}
+              </span>
+              <time dateTime={log.requested_at}>{formatProviderLogDate(log.requested_at)}</time>
+            </div>
+            {log.error_code && (
+              <p className="admin-dashboard__provider-log-error-detail" role="note">
+                {getProviderLogErrorMessage(log.error_code)} <code>{log.error_code}</code>
+              </p>
+            )}
+            <dl>
+              <div><dt>{t("admin.table.response")}</dt><dd>{log.response_code ?? "—"}{log.cache_hit ? " · cache" : ""}</dd></div>
+              <div><dt>{t("admin.table.completed")}</dt><dd>{log.completed_at ? formatProviderLogDate(log.completed_at) : "—"}</dd></div>
+              <div><dt>{t("admin.logIdentifier")}</dt><dd><code>{log.id}</code></dd></div>
+            </dl>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 
   return (
     <main className={`admin-dashboard${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${mobileMenuOpen ? " is-mobile-open" : ""}`}>
@@ -2608,15 +2845,16 @@ export function AdminDashboardPage() {
         </button>
 
         <div className="admin-dashboard__mobile-brand">
-          <img src="/icons/busnet-192.png" alt="" width={26} height={26} />
-          <div className="admin-dashboard__mobile-brand-text">
-            <span className="admin-dashboard__mobile-eyebrow">BUSNET UA</span>
-            <span className="admin-dashboard__mobile-title">
-              {tab === "overview"
-                ? t("admin.tabs.overview")
-                : allNavItems.find((item) => item.id === tab)?.label || t("admin.dashboard")}
-            </span>
-          </div>
+          <Link
+            className="admin-dashboard__landing-link admin-dashboard__mobile-brand-link"
+            to="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="BUSNET UA — відкрити лендинг у новій вкладці"
+            title="Відкрити лендинг у новій вкладці"
+          >
+            BUSNET UA
+          </Link>
         </div>
 
         {["super_admin", "admin", "provider_operator"].includes(role) && (
@@ -2653,7 +2891,16 @@ export function AdminDashboardPage() {
             height={40}
           />
           <div>
-            <p className="admin-dashboard__eyebrow">BUSNET UA</p>
+            <Link
+              className="admin-dashboard__eyebrow admin-dashboard__landing-link admin-dashboard__brand-home"
+              to="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="BUSNET UA — відкрити лендинг у новій вкладці"
+              title="Відкрити лендинг у новій вкладці"
+            >
+              BUSNET UA
+            </Link>
             <h1>{t("admin.dashboard")}</h1>
           </div>
           <button
@@ -2688,10 +2935,15 @@ export function AdminDashboardPage() {
           ))}
         </nav>
         <div className="admin-dashboard__account">
-          <div data-tooltip={role}><Users size={17} /><span>{role}</span></div>
+          <div data-tooltip={role} title={role} role="img" aria-label={role}>
+            <Users size={17} aria-hidden="true" />
+            <span>{role}</span>
+          </div>
           <button
             type="button"
+            aria-label={t("admin.enableNotifications")}
             data-tooltip={t("admin.enableNotifications")}
+            title={t("admin.enableNotifications")}
             onClick={() => {
               if ("Notification" in window) {
                 void Notification.requestPermission();
@@ -2700,7 +2952,13 @@ export function AdminDashboardPage() {
           >
             <Bell size={17} /><span>{t("admin.enableNotifications")}</span>
           </button>
-          <button type="button" data-tooltip={t("admin.signOut")} onClick={() => void signOut()}>
+          <button
+            type="button"
+            aria-label={t("admin.signOut")}
+            data-tooltip={t("admin.signOut")}
+            title={t("admin.signOut")}
+            onClick={() => void signOut()}
+          >
             <LogOut size={17} /><span>{t("admin.signOut")}</span>
           </button>
         </div>
@@ -2737,6 +2995,18 @@ export function AdminDashboardPage() {
 
           return (
             <>
+              {(hubOpen || busiProfilePeekOpen) && (
+                <button
+                  type="button"
+                  className="busnet-hub__mobile-backdrop"
+                  aria-label="Закрити панель BUSI"
+                  tabIndex={-1}
+                  onClick={() => {
+                    setHubOpen(false);
+                    closeBusiProfilePeekNow();
+                  }}
+                />
+              )}
               {hubOpen && (
                 <div
                   ref={hubPanelRef}
@@ -2749,7 +3019,7 @@ export function AdminDashboardPage() {
                   ].filter(Boolean).join(" ")}
                   data-side={opensOnLeft ? "left" : "right"}
                   style={
-                    typeof window !== "undefined" && window.innerWidth <= 680
+                    isMobileViewport
                       ? undefined
                       : {
                           left: robotPanelMode === "chat" || robotPanelMode === "workspace" || robotPanelMode === "profile"
@@ -2767,6 +3037,8 @@ export function AdminDashboardPage() {
                   }
                   role="dialog"
                   aria-label="Панель BUSI"
+                  aria-modal={isMobileViewport || undefined}
+                  tabIndex={-1}
                 >
                   <header className="busnet-hub__header" ref={busiHubHeaderTouchRef}>
                     <div>
@@ -3677,37 +3949,169 @@ export function AdminDashboardPage() {
               <div><p>{t("admin.catalogSubtitle")}</p><h2>{t("admin.tabs.catalog")}</h2></div>
             </header>
             <div className="admin-dashboard__panel admin-dashboard__catalog">
-              <div className="admin-dashboard__catalog-icon"><RefreshCw size={24} /></div>
-              <div><h3>AL-TRANS</h3><p>{t("admin.catalogDescription")}</p></div>
+              <div className="admin-dashboard__catalog-heading">
+                <div className="admin-dashboard__catalog-icon"><RefreshCw size={24} /></div>
+                <h3>AL-TRANS</h3>
+              </div>
+              <p className="admin-dashboard__catalog-description">{t("admin.catalogDescription")}</p>
               <button type="button" onClick={() => void syncCatalog()} disabled={syncing}>
                 {syncing ? t("admin.catalogSyncLoading") : t("admin.catalogSyncButton")}
               </button>
-              {syncMessage && <p className="admin-dashboard__sync-message" role="status">{syncMessage}</p>}
-            </div>
-            <div className="admin-dashboard__panel">
-              <div className="admin-dashboard__panel-title"><h3>{t("admin.providerLogs")}</h3></div>
-              {loadErrors.providerLogs ? <p className="admin-dashboard__error" role="alert">{loadErrors.providerLogs}</p> : providerLogs.length === 0 ? (
-                <p className="admin-dashboard__empty">{t("admin.noProviderLogs")}</p>
-              ) : (
-                <div className="admin-dashboard__table-wrap">
-                  <table className="admin-dashboard__table">
-                    <thead><tr><th>{t("admin.table.provider")}</th><th>{t("admin.table.operation")}</th><th>{t("admin.table.route")}</th><th>{t("admin.table.travelDate")}</th><th>{t("admin.table.status")}</th><th>{t("admin.table.response")}</th><th>{t("admin.table.requested")}</th><th>{t("admin.table.completed")}</th></tr></thead>
-                    <tbody>
-                      {providerLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td>{log.provider}</td>
-                          <td><strong>{log.operation}</strong><span>{log.error_code || "—"}</span></td>
-                          <td>{log.route_key || "—"}</td>
-                          <td>{log.travel_date || "—"}</td>
-                          <td><span className={`admin-dashboard__status ${log.status === "success" ? "admin-dashboard__status--confirmed" : "admin-dashboard__status--cancelled"}`}>{log.status}</span></td>
-                          <td>{log.response_code ?? "—"} {log.cache_hit ? "· cache" : ""}</td>
-                          <td>{new Date(log.requested_at).toLocaleString()}</td>
-                          <td>{log.completed_at ? new Date(log.completed_at).toLocaleString() : "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {(syncMessage || lastSuccessfulCatalogSyncAt) && (
+                <div className="admin-dashboard__catalog-status">
+                  {syncMessage && <p className="admin-dashboard__sync-message" role="status">{syncMessage}</p>}
+                  {lastSuccessfulCatalogSyncAt && (
+                    <p className="admin-dashboard__catalog-last-sync">
+                      {t("admin.catalogLastSync", {
+                        time: new Date(lastSuccessfulCatalogSyncAt).toLocaleString(i18n.language),
+                      })}
+                    </p>
+                  )}
                 </div>
+              )}
+            </div>
+            <div className="admin-dashboard__panel admin-dashboard__provider-log-panel">
+              <div className="admin-dashboard__provider-log-stats">
+                <article>
+                  <span>{t("admin.providerLogLastSync")}</span>
+                  <strong>{lastSuccessfulCatalogSyncAt ? formatProviderLogDate(lastSuccessfulCatalogSyncAt) : "—"}</strong>
+                </article>
+                <article className={providerLogStats.errorsToday ? "has-errors" : ""}>
+                  <span>{t("admin.providerLogErrorsToday")}</span>
+                  <strong>{providerLogStats.errorsToday ?? "—"}</strong>
+                </article>
+                <article>
+                  <span>{t("admin.providerLogRequestsToday")}</span>
+                  <strong>{providerLogStats.requestsToday ?? "—"}</strong>
+                </article>
+              </div>
+              {providerLogStatsError && (
+                <p className="admin-dashboard__error" role="alert">{t("admin.providerLogStatsLoadError")}</p>
+              )}
+              {providerLogStats.errorsToday !== null && providerLogStats.errorsToday > 0 && (
+                <p className="admin-dashboard__provider-log-alert" role="status">
+                  <AlertOctagon size={16} aria-hidden="true" />
+                  {t("admin.providerLogErrorsTodayNotice", { count: providerLogStats.errorsToday })}
+                </p>
+              )}
+              <div className="admin-dashboard__provider-log-header">
+                <h3>{t("admin.providerLogs")}</h3>
+                <div className="admin-dashboard__provider-log-controls">
+                  <div className="admin-dashboard__provider-log-filters" role="group" aria-label={t("admin.providerLogFilterLabel")}>
+                    {(["all", "success", "errors"] as const).map((filter) => (
+                      <button
+                        key={filter}
+                        type="button"
+                        className={providerLogFilter === filter ? "is-active" : ""}
+                        aria-pressed={providerLogFilter === filter}
+                        onClick={() => applyProviderLogFilter(filter)}
+                      >
+                        {t(`admin.providerLogFilter${filter === "all" ? "All" : filter === "success" ? "Success" : "Errors"}`)}
+                      </button>
+                    ))}
+                  </div>
+                  {(providerLogsTotal > 10 || providerLogHistoryExpanded) && (
+                    <button
+                      type="button"
+                      className="admin-dashboard__provider-log-history-toggle"
+                      onClick={() => setProviderLogHistory(!providerLogHistoryExpanded)}
+                    >
+                      {providerLogHistoryExpanded ? t("admin.providerLogShowRecent") : t("admin.providerLogShowAll")}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {loadErrors.providerLogs ? (
+                <p className="admin-dashboard__error" role="alert">{loadErrors.providerLogs}</p>
+              ) : providerLogsLoading ? (
+                <p className="admin-dashboard__empty" role="status">{t("admin.loading")}</p>
+              ) : providerLogs.length === 0 ? (
+                <p className="admin-dashboard__empty">
+                  {providerLogFilter === "all" ? t("admin.noProviderLogs") : t("admin.noProviderLogsFiltered")}
+                </p>
+              ) : (
+                <>
+                  <div className="admin-dashboard__provider-log-mobile">
+                    {providerLogGroups.map((group) => {
+                      const isError = group.latest.status !== "success" || Boolean(group.latest.error_code);
+                      return (
+                        <article className="admin-dashboard__provider-log-card" key={group.key}>
+                          <div className="admin-dashboard__provider-log-card-top">
+                            <span className={`admin-dashboard__status ${isError ? "admin-dashboard__status--cancelled" : "admin-dashboard__status--confirmed"}`}>
+                              {getProviderLogStatusLabel(group.latest)}
+                            </span>
+                            <strong title={group.latest.operation}>{getProviderOperationLabel(group.latest.operation)}</strong>
+                            {group.count > 1 && (
+                              <span className="admin-dashboard__provider-log-count">
+                                {t("admin.providerLogGroupCount", { count: group.count })}
+                              </span>
+                            )}
+                            <time dateTime={group.latest.requested_at}>{formatProviderLogDate(group.latest.requested_at)}</time>
+                          </div>
+                          <div className="admin-dashboard__provider-log-card-meta">
+                            <span>{group.latest.provider}</span>
+                            {renderProviderLogDetails(group)}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <div className="admin-dashboard__table-wrap admin-dashboard__provider-log-table">
+                    <table className="admin-dashboard__table">
+                      <thead>
+                        <tr>
+                          <th>{t("admin.table.status")}</th>
+                          <th>{t("admin.table.operation")}</th>
+                          <th>{t("admin.table.provider")}</th>
+                          <th>{t("admin.providerLogCountHeading")}</th>
+                          <th>{t("admin.table.requested")}</th>
+                          <th>{t("admin.logDetails")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {providerLogGroups.map((group) => {
+                          const isError = group.latest.status !== "success" || Boolean(group.latest.error_code);
+                          return (
+                            <tr key={group.key}>
+                              <td>
+                                <span className={`admin-dashboard__status ${isError ? "admin-dashboard__status--cancelled" : "admin-dashboard__status--confirmed"}`}>
+                                  {getProviderLogStatusLabel(group.latest)}
+                                </span>
+                              </td>
+                              <td><strong>{getProviderOperationLabel(group.latest.operation)}</strong></td>
+                              <td>{group.latest.provider}</td>
+                              <td>{group.count}</td>
+                              <td>{formatProviderLogDate(group.latest.requested_at)}</td>
+                              <td>{renderProviderLogDetails(group)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {providerLogHistoryExpanded && providerLogsTotal > 0 && (
+                    <nav className="admin-dashboard__provider-log-pagination" aria-label={t("admin.providerLogPagination")}>
+                      <span>
+                        {t("admin.providerLogShowingRange", {
+                          from: providerLogsPage * providerLogPageSize + 1,
+                          to: Math.min((providerLogsPage + 1) * providerLogPageSize, providerLogsTotal),
+                          total: providerLogsTotal,
+                        })}
+                      </span>
+                      <button type="button" disabled={providerLogsPage === 0} onClick={() => goToProviderLogPage(providerLogsPage - 1)}>
+                        {t("admin.providerLogPrevious")}
+                      </button>
+                      <span>{t("admin.providerLogPage", { page: providerLogsPage + 1 })}</span>
+                      <button
+                        type="button"
+                        disabled={(providerLogsPage + 1) * providerLogPageSize >= providerLogsTotal}
+                        onClick={() => goToProviderLogPage(providerLogsPage + 1)}
+                      >
+                        {t("admin.providerLogNext")}
+                      </button>
+                    </nav>
+                  )}
+                </>
               )}
             </div>
           </>
@@ -3927,6 +4331,21 @@ export function AdminDashboardPage() {
             </div>
           </>
         )}
+        {tab === "blog" && (
+          <>
+            <header className="admin-dashboard__header">
+              <div><h2>{blogLabels[blogLocale].sectionTitle}</h2></div>
+            </header>
+            <div className="admin-dashboard__panel">
+              <BlogAdminRouteGuard
+                repository={new SupabaseBlogRepository()}
+                labels={blogLabels[blogLocale]}
+                mediaPreviews={{}}
+                canDeletePermanently={role === "super_admin" || role === "admin"}
+              />
+            </div>
+          </>
+        )}
         {tab === "content" && (
           <>
             <header className="admin-dashboard__header">
@@ -4115,17 +4534,17 @@ export function AdminDashboardPage() {
         )}
         {robotPreferences.enabled && (
           <div
-            className={`busnet-ai-robot${robotPreferences.animated ? " is-animated" : ""}`}
+            className={[
+              "busnet-ai-robot",
+              robotPreferences.animated ? "is-animated" : "",
+              hubOpen || busiProfilePeekOpen ? "is-panel-open" : "",
+            ].filter(Boolean).join(" ")}
             style={{ left: robotPosition.x, top: robotPosition.y }}
-            onMouseEnter={() => openBusiProfilePeek()}
-            onMouseLeave={(event) => {
-              const nextTarget = event.relatedTarget;
-              if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-                closeBusiProfilePeek();
-              }
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") openBusiProfilePeek();
             }}
-            onFocusCapture={() => openBusiProfilePeek(0)}
-            onBlurCapture={(event) => {
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "mouse") return;
               const nextTarget = event.relatedTarget;
               if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
                 closeBusiProfilePeek();
@@ -4150,7 +4569,7 @@ export function AdminDashboardPage() {
                 (stats.providerErrors ?? 0) > 0 ? "has-critical" : "",
               ].filter(Boolean).join(" ")}
               type="button"
-              aria-label="Відкрити BUSI — AI-асистента BUSNET"
+              aria-label={hubOpen || busiProfilePeekOpen ? "Закрити BUSI" : "Відкрити BUSI — AI-асистента BUSNET"}
               aria-expanded={hubOpen || busiProfilePeekOpen}
               aria-controls={hubOpen ? "busi-center-panel" : busiProfilePeekOpen ? "busi-profile-peek-card" : undefined}
               title="BUSI — AI-асистент BUSNET"
@@ -4195,10 +4614,16 @@ export function AdminDashboardPage() {
                   robotMovedRef.current = false;
                   return;
                 }
-                setRobotGreetingOpen(false);
                 if (hubOpen) {
                   setHubOpen(false);
+                  setBusiProfilePeekOpen(false);
+                  return;
                 }
+                if (isMobileViewport && busiProfilePeekOpen) {
+                  closeBusiProfilePeekNow();
+                  return;
+                }
+                setRobotGreetingOpen(false);
                 showBusiProfilePeek();
               }}
             >
@@ -4219,8 +4644,9 @@ export function AdminDashboardPage() {
                 onOpenQuickActions={() => openBusiPanel("quick-actions")}
                 onOpenWorkspace={openBusiWorkspace}
                 onOpenChat={() => openBusiPanel("chat")}
+                isModal={isMobileViewport}
                 style={
-                  typeof window !== "undefined" && window.innerWidth <= 680
+                  isMobileViewport
                     ? undefined
                     : {
                         left: Math.max(12, Math.min(

@@ -26,6 +26,13 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/blog" || url.pathname.startsWith("/blog/") ||
+      url.pathname === "/blog-media" || url.pathname.startsWith("/blog-media/") ||
+      url.pathname === "/admin/blog" || url.pathname.startsWith("/admin/blog/") ||
+      url.pathname === "/api/blog" || url.pathname.startsWith("/api/blog/") ||
+      url.pathname === "/api/blog-media" || url.pathname.startsWith("/api/blog-media/") ||
+      url.pathname === "/api/blog-preview" || url.pathname.startsWith("/api/blog-preview/") ||
+      url.pathname === "/sitemap.xml" || url.pathname === "/rss.xml") return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {
