@@ -25,7 +25,7 @@
 | Новый Preview | не развёрнут; предварительный отдельный маршрутный эксперимент был выполнен ранее, он не подтверждает текущий код |
 | Production metadata и каталоги | блоговые таблицы, RPC и два приватных bucket присутствуют; public-media RPC/policy применены. Полная сверка локальной и production migration history и всех RLS ещё не завершена |
 | Production backup | По проверке владельца 30 ноября Free-проект не имеет автоматического backup и PITR; наличие внешней копии и проверенного restore неизвестно. Storage нужно резервировать отдельно |
-| Production HTTP | Edge verifier deployed и анонимный POST возвращает 401. Vercel app deploy ещё не выполнен; публичные HTML, blog media proxy, sitemap/RSS после выпуска не проверены |
+| Production HTTP | Vercel production deployment Ready; `/blog` → 308, `/blog/uk` → 200 с title/canonical/hreflang/JSON-LD, unknown article → 404, sitemap/RSS → 200 и RSS без items, robots → text/plain, `/admin/blog` → noindex, неизвестный media ID → 404. Реальный published Storage object отсутствует |
 
 Build и тестовые harness запускались локально. Проверки с заглушками не подтверждают реальные Supabase RLS, гонки, загрузку Storage или живой HTTP на Vercel.
 

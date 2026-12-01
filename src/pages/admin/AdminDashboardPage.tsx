@@ -760,6 +760,9 @@ export function AdminDashboardPage() {
     }
   });
   const [hubOpen, setHubOpen] = useState(false);
+  const [busiDocked, setBusiDocked] = useState(false);
+  const [busiDocking, setBusiDocking] = useState(false);
+  const [busiDockOffset, setBusiDockOffset] = useState({ x: 0, y: 0 });
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches,
   );
@@ -862,11 +865,19 @@ export function AdminDashboardPage() {
   };
   const hubPanelRef = useRef<HTMLDivElement>(null);
   const robotButtonRef = useRef<HTMLButtonElement>(null);
+  const busiBottomNavTargetRef = useRef<HTMLDivElement>(null);
   const busiModalWasOpenRef = useRef(false);
   const busiModalReturnFocusRef = useRef<HTMLElement | null>(null);
   const robotDragStartRef = useRef<{ x: number; y: number } | null>(null);
   const robotDragRef = useRef(false);
   const robotMovedRef = useRef(false);
+  const robotDockTimerRef = useRef<number | null>(null);
+  const robotDockCompleteTimerRef = useRef<number | null>(null);
+  const robotDockTriggeredRef = useRef(false);
+  useEffect(() => () => {
+    if (robotDockTimerRef.current !== null) window.clearTimeout(robotDockTimerRef.current);
+    if (robotDockCompleteTimerRef.current !== null) window.clearTimeout(robotDockCompleteTimerRef.current);
+  }, []);
   useEffect(() => {
     const modalOpen = isMobileViewport && (hubOpen || busiProfilePeekOpen);
     if (!modalOpen) {
@@ -4532,14 +4543,21 @@ export function AdminDashboardPage() {
             </section>
           </>
         )}
-        {robotPreferences.enabled && (
+        {robotPreferences.enabled && !busiDocked && (
           <div
             className={[
               "busnet-ai-robot",
               robotPreferences.animated ? "is-animated" : "",
               hubOpen || busiProfilePeekOpen ? "is-panel-open" : "",
+              busiDocking ? "is-docking" : "",
             ].filter(Boolean).join(" ")}
-            style={{ left: robotPosition.x, top: robotPosition.y }}
+            style={{
+              left: robotPosition.x,
+              top: robotPosition.y,
+              transform: busiDocking
+                ? `translate3d(${busiDockOffset.x}px, ${busiDockOffset.y}px, 0) scale(.625)`
+                : undefined,
+            }}
             onPointerEnter={(event) => {
               if (event.pointerType === "mouse") openBusiProfilePeek();
             }}
@@ -4574,24 +4592,60 @@ export function AdminDashboardPage() {
               aria-controls={hubOpen ? "busi-center-panel" : busiProfilePeekOpen ? "busi-profile-peek-card" : undefined}
               title="BUSI — AI-асистент BUSNET"
               onPointerDown={(event) => {
-                if (!robotPreferences.draggable) return;
-                robotDragRef.current = true;
-                robotMovedRef.current = false;
+                robotDockTriggeredRef.current = false;
                 robotDragStartRef.current = { x: event.clientX, y: event.clientY };
-                event.currentTarget.setPointerCapture(event.pointerId);
+                if (isMobileViewport) {
+                  const robotElement = event.currentTarget.parentElement;
+                  if (robotDockTimerRef.current !== null) {
+                    window.clearTimeout(robotDockTimerRef.current);
+                  }
+                  robotDockTimerRef.current = window.setTimeout(() => {
+                    robotDockTimerRef.current = null;
+                    const target = busiBottomNavTargetRef.current;
+                    if (!robotElement || !target) return;
+                    const robotRect = robotElement.getBoundingClientRect();
+                    const targetRect = target.getBoundingClientRect();
+                    setBusiDockOffset({
+                      x: targetRect.left + targetRect.width / 2 - (robotRect.left + robotRect.width / 2),
+                      y: targetRect.top + targetRect.height / 2 - (robotRect.top + robotRect.height / 2),
+                    });
+                    robotDockTriggeredRef.current = true;
+                    robotDragRef.current = false;
+                    setBusiDocking(true);
+                    robotDockCompleteTimerRef.current = window.setTimeout(() => {
+                      robotDockCompleteTimerRef.current = null;
+                      setBusiDocking(false);
+                      setBusiDocked(true);
+                    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 680);
+                  }, 550);
+                }
+                if (robotPreferences.draggable) {
+                  robotDragRef.current = true;
+                  robotMovedRef.current = false;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }
               }}
               onPointerMove={(event) => {
-                if (!robotDragRef.current) return;
                 const start = robotDragStartRef.current;
-                if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+                const movedDistance = start ? Math.hypot(event.clientX - start.x, event.clientY - start.y) : 0;
+                if (movedDistance > 4 && robotDockTimerRef.current !== null) {
+                  window.clearTimeout(robotDockTimerRef.current);
+                  robotDockTimerRef.current = null;
+                }
+                if (!robotDragRef.current || movedDistance <= 4) return;
+                if (start) {
                   robotMovedRef.current = true;
                 }
                 setRobotPosition(getRobotPositionFromPointer(event.clientX, event.clientY));
               }}
               onPointerUp={(event) => {
+                if (robotDockTimerRef.current !== null) {
+                  window.clearTimeout(robotDockTimerRef.current);
+                  robotDockTimerRef.current = null;
+                }
+                robotDragStartRef.current = null;
                 if (!robotDragRef.current) return;
                 robotDragRef.current = false;
-                robotDragStartRef.current = null;
                 if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                   event.currentTarget.releasePointerCapture(event.pointerId);
                 }
@@ -4606,10 +4660,18 @@ export function AdminDashboardPage() {
                 }
               }}
               onPointerCancel={() => {
+                if (robotDockTimerRef.current !== null) {
+                  window.clearTimeout(robotDockTimerRef.current);
+                  robotDockTimerRef.current = null;
+                }
                 robotDragRef.current = false;
                 robotDragStartRef.current = null;
               }}
               onClick={() => {
+                if (robotDockTriggeredRef.current) {
+                  robotDockTriggeredRef.current = false;
+                  return;
+                }
                 if (robotMovedRef.current) {
                   robotMovedRef.current = false;
                   return;
@@ -4969,13 +5031,19 @@ export function AdminDashboardPage() {
 
         <button
           type="button"
-          className={`admin-dashboard__bottom-nav-item admin-dashboard__bottom-nav-item--busi${busiProfilePeekOpen || hubOpen ? " is-active" : ""}`}
+          className={[
+            "admin-dashboard__bottom-nav-item",
+            "admin-dashboard__bottom-nav-item--busi",
+            busiProfilePeekOpen || hubOpen ? "is-active" : "",
+            robotPreferences.enabled && isMobileViewport && !busiDocked ? "is-awaiting" : "",
+            robotPreferences.enabled && isMobileViewport && busiDocked ? "is-docked" : "",
+          ].filter(Boolean).join(" ")}
           onClick={() => {
             setMobileMenuOpen(false);
             toggleBusiMobile();
           }}
         >
-          <div className="admin-dashboard__bottom-nav-busi-circle">
+          <div className="admin-dashboard__bottom-nav-busi-circle" ref={busiBottomNavTargetRef}>
             <img src="/images/busnet-ai-assistant-robot.png" alt="" width={22} height={22} />
           </div>
           <span>BUSI</span>

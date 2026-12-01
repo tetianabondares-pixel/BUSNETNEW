@@ -13,8 +13,9 @@
 
 ## До выпуска/проверки
 
-- Git commit/push и Vercel production deployment ещё не выполнены.
-- После deploy проверить `/blog`, `/blog/uk`, `/sitemap.xml`, `/rss.xml`, `/robots.txt`, media endpoint и noindex для admin routes.
+- Коммиты `fef4ed1` и `1cd4ef4` запушены в `main`; Vercel production deployment Ready.
+- Live smoke tests: `/blog` → 308 `/blog/uk`; `/blog/uk` → 200 с canonical/hreflang/JSON-LD и без статей; sitemap/RSS → 200, RSS без items; robots → 200 text/plain; `/admin/blog` → 200 noindex/nofollow.
+- Проверка media endpoint с несуществующим ID вернула 404; настоящий опубликованный объект отсутствует, поэтому Storage download не проверялся.
 - Реальный admin JWT smoke test (upload, preview, publish/unpublish) не выполнялся.
 - Production Free plan не предоставляет автоматические backup/PITR; внешняя копия и проверенный restore не подтверждены. Владелец разрешил продолжать с этим известным риском.
 - Локальные migration filenames/versions расходятся с production history. До reconciliation не выполнять `supabase db push`.

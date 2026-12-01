@@ -5870,13 +5870,14 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     z-index: 75;
   }
 
-  .busnet-ai-robot:not(.is-panel-open) {
+  .busnet-ai-robot__greeting {
     display: none !important;
   }
 
-  .busnet-ai-robot__button,
-  .busnet-ai-robot__greeting {
-    display: none !important;
+  .busnet-ai-robot.is-docking {
+    z-index: 120;
+    pointer-events: none;
+    transition: transform .68s cubic-bezier(.18, .72, .24, 1);
   }
 
   .busnet-ai-robot.is-panel-open {
@@ -6030,6 +6031,21 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     border-color: #38bdf8;
     box-shadow: 0 0 16px rgba(56, 189, 248, 0.7);
     transform: scale(1.08);
+  }
+
+  .admin-dashboard__bottom-nav-item--busi.is-awaiting .admin-dashboard__bottom-nav-busi-circle {
+    border-color: #38bdf8;
+    box-shadow: 0 0 12px rgba(56, 189, 248, .72), 0 0 24px rgba(8, 125, 255, .34);
+  }
+
+  .admin-dashboard__bottom-nav-item--busi.is-docked .admin-dashboard__bottom-nav-busi-circle {
+    border-color: #38bdf8;
+    animation: busi-bottom-nav-pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes busi-bottom-nav-pulse {
+    0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, .55); }
+    50% { box-shadow: 0 0 20px rgba(56, 189, 248, .95), 0 0 32px rgba(8, 125, 255, .48); }
   }
 
   .admin-dashboard__booking-modal-grid { grid-template-columns: 1fr; }
@@ -6775,6 +6791,14 @@ html[data-theme="dark"] .admin-dashboard__provider-log-history > li {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .busnet-ai-robot.is-docking {
+    transition-duration: .01ms !important;
+  }
+
+  .admin-dashboard__bottom-nav-item--busi.is-docked .admin-dashboard__bottom-nav-busi-circle {
+    animation: none;
+  }
+
   .admin-dashboard__donut-standby-ring,
   .admin-dashboard__charts-pulse-dot,
   .admin-dashboard__status-beacon,

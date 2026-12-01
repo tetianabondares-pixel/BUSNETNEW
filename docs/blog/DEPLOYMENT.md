@@ -1,6 +1,6 @@
 # Развёртывание
 
-Статус на 2026-12-01: production SQL и Edge verifier применены; приложение ещё ожидает Git push/Vercel deploy и HTTP smoke tests.
+Статус на 2026-12-01: production SQL и Edge verifier применены; код запушен в `main`, Vercel production deployment Ready и live HTTP smoke tests пройдены.
 
 ## Production safeguards
 
@@ -10,13 +10,13 @@
 - Preview не подключать к production secrets и не обходить deployment protection.
 - Файлы `proposals/` — старые проектные черновики, не применять.
 
-## Проверки перед и после Vercel deploy
+## Проверки выпуска
 
 1. `npm test`, `npm run build`, `git diff --check`.
 2. Убедиться, что Vercel production env содержит `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`; значения не включать в Git или отчёты.
-3. После deploy проверить `/blog`, `/blog/uk`, `/sitemap.xml`, `/rss.xml`, `/llms.txt`, `/robots.txt`, media endpoint и noindex для `/admin/blog`.
-4. Проверить ответы, canonical/hreflang, cache headers, feeds и отсутствие несуществующих публикаций.
-5. Отдельно выполнить admin JWT smoke test для upload, draft, preview, publish/unpublish и истории; тестовые посты в production не создавать без согласованного плана.
+3. Live-проверены `/blog`, `/blog/uk`, `/sitemap.xml`, `/rss.xml`, `/llms.txt`, `/robots.txt`, admin noindex и несуществующий media ID.
+4. Подтверждены canonical/hreflang/JSON-LD, корректные content types, пустой RSS и отсутствие blog article entries.
+5. Осталось выполнить admin JWT smoke test для upload, draft и publish/unpublish; тестовые посты в production не создавать без согласованного плана.
 6. Не менять robots/AI crawler policy и не делать destructive Storage cleanup без отдельного решения владельца.
 
 ## Отложенные задачи

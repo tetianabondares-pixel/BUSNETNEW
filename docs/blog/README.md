@@ -8,7 +8,8 @@
 - Подготовлены публичные SSR страницы, sitemap/RSS, media endpoint и отдельный `blog-verify-media` Edge Function.
 - Production SQL и Edge verifier применены. Последняя проверка показала 0 статей, 0 медиа и 0 активных публикаций.
 - `npm test` проходит (70/70); production build проходит с предупреждением Vite о JS chunk 1.54 MB.
-- Vercel deployment и smoke test публичных URL ещё не выполнены. Реальный admin JWT upload/publish flow не проверен.
+- Production Vercel deployment завершён; smoke tests подтвердили `/blog` → `/blog/uk`, SSR metadata, текстовый robots, sitemap/RSS и noindex admin. Постов и RSS items пока нет.
+- Реальный admin JWT upload/publish flow и выдача настоящего опубликованного media файла не проверены.
 - Production backup/PITR и внешняя копия с успешным restore не подтверждены. Владелец осведомлён и разрешил продолжать.
 - Имена/версии production migration history отличаются от локальных файлов. Не запускать `supabase db push`, пока history не сверена и не reconciled.
 

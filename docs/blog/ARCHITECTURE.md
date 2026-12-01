@@ -6,7 +6,7 @@
 
 Компоненты `BlogAdminRouteGuard` → `BlogAdminPanel` → `BlogPostsList` / `BlogDraftEditor` → `BlogBlocksEditor` / `RichTextField` подключены к админскому маршруту через `SupabaseBlogRepository`. Роль и активность проверяются на серверной стороне Supabase; реальный admin JWT end-to-end flow ещё не smoke-tested.
 
-Публичный запрос: Vercel rewrite → `api/blog.mjs` → Supabase public repository → `public-render.mjs`. Медиа идёт через `api/blog-media.mjs`, который подтверждает активную публикацию и проверяет размер, сигнатуру и SHA-256. `public/sw.js` исключает блог, медиа, preview и соответствующие API, sitemap и RSS из перехвата. Vercel deployment и HTTP smoke tests ещё pending.
+Публичный запрос: Vercel rewrite → `api/blog.mjs` → Supabase public repository → `public-render.mjs`. Медиа идёт через `api/blog-media.mjs`, который подтверждает активную публикацию и проверяет размер, сигнатуру и SHA-256. `public/sw.js` исключает блог, медиа, preview и соответствующие API, sitemap и RSS из перехвата. Production deployment Ready; live blog, sitemap, RSS, robots и admin noindex smoke tests пройдены. Публикаций пока нет.
 
 ## Предлагаемый поток
 

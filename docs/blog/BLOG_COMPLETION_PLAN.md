@@ -1,6 +1,6 @@
 # План завершения CMS блога BUSNET
 
-Статус: владелец разрешил production без подтверждённого backup. Production SQL и Edge verifier применены; Git/Vercel deploy ещё впереди.
+Статус: владелец разрешил production без подтверждённого backup. Production SQL, Edge verifier, Git push и Vercel deploy завершены; публичные smoke tests пройдены.
 
 ## 1. Текущее состояние
 
@@ -20,7 +20,7 @@
   - `blog_public_get`.
   - `blog_public_translations`.
 
-Production SQL теперь содержит все перечисленные RPC блога, включая publication, trusted media registration, removal и permanent deletion. Код приложения ещё должен быть опубликован в Vercel и проверен на живых администраторских сессиях.
+Production SQL теперь содержит все перечисленные RPC блога, включая publication, trusted media registration, removal и permanent deletion. Приложение опубликовано в Vercel, публичные smoke tests пройдены; сценарии с реальной администраторской сессией ещё требуют проверки.
 
 ### 1.2 Фактический production-progress
 
@@ -57,7 +57,7 @@ Production SQL теперь содержит все перечисленные R
 - Доверенный Edge verifier скачивает файл, проверяет размер и сигнатуру, вычисляет SHA-256 и вызывает service-only RPC; локальные тесты и анонимный HTTP проверены, но реальный upload с JWT администратора ещё не проверен. Неиспользуемые Storage-объекты пока требуют отдельной очистки.
 - Реальный admin JWT flow, публикация статьи с настоящим изображением и Storage download ещё не проверены.
 - Free-тариф не предоставляет автоматический backup/PITR; наличие внешней копии и работоспособного восстановления неизвестно. Для Storage нужна отдельная копия файлов.
-- Production `blog_public_get`, public-media и publication RPC обновлены. Код ещё не задеплоен на Vercel, поэтому публичный сайт пока не использует эти изменения.
+- Production `blog_public_get`, public-media и publication RPC обновлены. Код развёрнут на Vercel; `/blog/uk`, sitemap, RSS, robots и admin noindex проверены live. Публикаций нет, поэтому реальную статью и медиа пока не проверяли.
 
 ## 2. Основной принцип публикации
 
