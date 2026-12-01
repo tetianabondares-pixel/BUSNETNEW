@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { materializePublicationContent, publicationMediaUrl } from "../src/features/blog/publication-content.mjs";
-import { renderArticle } from "../src/features/blog/public-render.mjs";
+import { renderArticle, renderList } from "../src/features/blog/public-render.mjs";
 
 const mediaId = "00000000-0000-4000-8000-000000000001";
 const publicId = "00000000-0000-4000-8000-000000000002";
@@ -41,4 +41,17 @@ test("publication refuses invalid headings, unsafe links, and unverified images"
     assert.throws(() => materializePublicationContent(blocks, index === 4 ? new Map() : media));
   }
   assert.throws(() => publicationMediaUrl(mediaId, new Map([[mediaId, { publicId, contentHash: "../private" }]])));
+});
+
+test("public blog pages keep the light site background regardless of OS theme", () => {
+  const articleHtml = renderArticle({
+    locale: "uk", slug: "trip", title: "Trip", excerpt: "Travel",
+    publishedAt: "2026-11-30T12:00:00Z", updatedAt: "2026-11-30T12:00:00Z", content: [],
+  }, []);
+  const listHtml = renderList("uk", []);
+
+  for (const html of [articleHtml, listHtml]) {
+    assert.match(html, /body\{margin:0;background:#f4f7fb;color:#101828/);
+    assert.doesNotMatch(html, /prefers-color-scheme/);
+  }
 });
