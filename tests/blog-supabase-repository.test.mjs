@@ -52,6 +52,59 @@ test("public publication listing follows every cursor page", async () => {
   assert.equal(calls[1].args.p_before_post, "first");
 });
 
+test("featured publication listing queries only the selected locale and caps results at three", async () => {
+  let call;
+  const article = (locale, slug) => ({
+    postId: `${locale}-${slug}`,
+    locale,
+    slug,
+    title: `Title ${slug}`,
+    excerpt: `Excerpt ${slug}`,
+    publishedAt: "2026-01-02T00:00:00Z",
+    updatedAt: "2026-01-02T00:00:00Z",
+  });
+  const repository = createSupabaseBlogRepository({
+    async rpc(name, args) {
+      call = { name, args };
+      return {
+        data: {
+          articles: [
+            article("uk", "first"),
+            article("uk", "second"),
+            article("uk", "third"),
+            article("uk", "fourth"),
+            article("it", "italian"),
+          ],
+          nextCursor: { publishedAt: "2026-01-01T00:00:00Z", postId: "uk-fourth", locale: "uk" },
+        },
+        error: null,
+      };
+    },
+  });
+
+  const result = await repository.listFeaturedPublications("uk");
+  assert.equal(call.name, "blog_public_list");
+  assert.deepEqual(call.args, {
+    p_locale: "uk",
+    p_limit: 3,
+    p_before_at: null,
+    p_before_post: null,
+    p_before_locale: null,
+  });
+  assert.deepEqual(result.map((item) => item.slug), ["first", "second", "third"]);
+  assert.ok(result.every((item) => item.status === "published" && item.postDeleted === false));
+});
+
+test("featured publication listing rejects an unsupported locale before querying", async () => {
+  let called = false;
+  const repository = createSupabaseBlogRepository({
+    async rpc() { called = true; return { data: { articles: [] }, error: null }; },
+  });
+
+  await assert.rejects(repository.listFeaturedPublications("fr"), /Invalid blog locale/);
+  assert.equal(called, false);
+});
+
 test("server repository accepts the existing Vite-prefixed public Supabase environment", () => {
   const keys = [
     "SUPABASE_URL",

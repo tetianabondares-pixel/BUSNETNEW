@@ -44,6 +44,56 @@ test("unsupported languages and routes return 404", async () => {
   assert.equal((await request({ kind: "unknown" })).statusCode, 404);
 });
 
+test("featured endpoint returns at most three published articles for one locale", async () => {
+  const featuredArticle = (locale, slug, status = "published", postDeleted = false) => ({
+    ...article,
+    locale,
+    slug,
+    status,
+    postDeleted,
+  });
+  let requestedLocale;
+  const route = createBlogHandler({
+    async listFeaturedPublications(locale) {
+      requestedLocale = locale;
+      return [
+        featuredArticle("uk", "first"),
+        featuredArticle("uk", "second"),
+        featuredArticle("uk", "third"),
+        featuredArticle("uk", "draft", "draft"),
+        featuredArticle("uk", "deleted", "published", true),
+        featuredArticle("it", "italiano"),
+      ];
+    },
+  });
+
+  const response = await request({ kind: "featured", locale: "uk" }, route);
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Content-Type"], "application/json; charset=utf-8");
+  assert.equal(response.headers["Cache-Control"], "no-store");
+  assert.equal(requestedLocale, "uk");
+  assert.deepEqual(JSON.parse(response.body).articles.map((item) => item.slug), ["first", "second", "third"]);
+});
+
+test("featured endpoint rejects unsupported locales and reports repository errors", async () => {
+  const route = createBlogHandler({
+    async listFeaturedPublications() { throw new Error("database unavailable"); },
+  });
+  assert.equal((await request({ kind: "featured", locale: "fr" }, route)).statusCode, 404);
+  const response = await request({ kind: "featured", locale: "it" }, route);
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.headers["X-Robots-Tag"], "noindex, nofollow");
+});
+
+test("featured endpoint returns an empty list when no articles are published", async () => {
+  const route = createBlogHandler({
+    async listFeaturedPublications() { return []; },
+  });
+  const response = await request({ kind: "featured", locale: "uk" }, route);
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body), { articles: [] });
+});
+
 const article = {
   postId: "post-1",
   status: "published",

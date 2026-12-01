@@ -19,6 +19,7 @@
   },
   "nav": {
     "routes": "Rotte",
+    "blog": "Blog",
     "partners": "Partner",
     "faq": "FAQ",
     "login": "Accedi",
@@ -116,6 +117,7 @@
       "kyivWarsaw": "Kiev — Varsavia",
       "lvivKrakow": "Leopoli — Cracovia",
       "schedule": "Orari dei viaggi",
+      "blog": "Blog",
       "partners": "Partner / Vettori",
       "baggage": "Regole sui bagagli",
       "border": "Attraversamento del confine",
@@ -618,6 +620,16 @@
     "subtitle": "Scegli una tratta: le città verranno inserite nel modulo di ricerca.",
     "selectRoute": "Scegli questa tratta",
     "chooseRoute": "Scegli la tratta {{from}} — {{to}}"
+  },
+  "homeBlog": {
+    "eyebrow": "Blog BUSNET",
+    "title": "Storie e consigli di viaggio",
+    "subtitle": "Articoli utili per pianificare un viaggio confortevole in Europa.",
+    "readBlog": "Leggi il blog",
+    "readArticle": "Leggi l’articolo",
+    "loading": "Caricamento degli articoli...",
+    "empty": "I nuovi articoli appariranno qui dopo la pubblicazione.",
+    "error": "Al momento non è possibile caricare gli articoli. Riprova a visitare il blog più tardi."
   },
   "howItWorks": {
     "title": "Come funziona",

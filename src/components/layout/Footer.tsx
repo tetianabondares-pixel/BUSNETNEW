@@ -26,6 +26,7 @@ const FOOTER_GROUPS = [
       { label: "footer.links.kyivWarsaw", href: "/?route=kyiv-warsaw#trip-search" },
       { label: "footer.links.lvivKrakow", href: "/?route=lviv-krakow#trip-search" },
       { label: "footer.links.schedule", href: "/#trip-search" },
+      { label: "footer.links.blog", href: "/blog" },
       { label: "footer.links.partners", href: "/admin/login" },
     ],
   },
@@ -42,9 +43,14 @@ const FOOTER_GROUPS = [
 ] as const;
 
 export function Footer() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { resolved } = useTheme();
   const content = usePublicContent("footer");
+  const blogLocale = i18n.language?.toLowerCase().startsWith("en")
+    ? "en"
+    : i18n.language?.toLowerCase().startsWith("it")
+      ? "it"
+      : "uk";
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT).matches,
   );
@@ -107,7 +113,9 @@ export function Footer() {
                   <ul className="site-footer__links" hidden={isMobile && !isOpen} id={panelId}>
                     {group.links.map((link) => (
                       <li key={link.href + link.label}>
-                        <a href={link.href}>{t(link.label)}</a>
+                        <a href={link.label === "footer.links.blog" ? `/blog/${blogLocale}` : link.href}>
+                          {t(link.label)}
+                        </a>
                       </li>
                     ))}
                   </ul>

@@ -21,6 +21,11 @@ export function Header() {
 
   const languages = ["ua", "en", "it"] as const;
   const currentLang = (i18n.language || "uk").toLowerCase().replace("uk", "ua");
+  const blogLocale = i18n.language?.toLowerCase().startsWith("en")
+    ? "en"
+    : i18n.language?.toLowerCase().startsWith("it")
+      ? "it"
+      : "uk";
 
   const setLanguage = (lang: string) => {
     const target = lang === "ua" ? "uk" : lang;
@@ -92,6 +97,7 @@ export function Header() {
 
   const navItems = [
     { label: t("nav.routes"), href: isLandingPage ? "#routes" : "/#routes" },
+    { label: t("nav.blog"), href: `/blog/${blogLocale}` },
     { label: t("nav.partners"), href: "mailto:support@busnet.ua?subject=BUSNET%20partnership" },
     { label: t("nav.faq"), href: isLandingPage ? "#faq" : "/#faq" },
   ];

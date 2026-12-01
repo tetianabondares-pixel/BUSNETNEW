@@ -28,8 +28,8 @@ export function createBlogHandler(repository) {
       return res.end();
     }
 
-    if ((kind === "list" || kind === "article") && !locales.has(locale)) return notFound(res);
-    if (!["list", "article", "sitemap", "rss"].includes(kind)) return notFound(res);
+    if ((kind === "list" || kind === "article" || kind === "featured") && !locales.has(locale)) return notFound(res);
+    if (!["list", "article", "featured", "sitemap", "rss"].includes(kind)) return notFound(res);
     if (!repository) return unavailable(res);
 
     try {
@@ -57,6 +57,17 @@ export function createBlogHandler(repository) {
         }
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         return res.status(200).send(renderArticle(result.article, alternatives));
+      }
+
+      if (kind === "featured") {
+        const articles = await repository.listFeaturedPublications(locale);
+        if (!Array.isArray(articles)) throw new Error("Invalid featured publications");
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        return res.status(200).send(JSON.stringify({
+          articles: articles
+            .filter((article) => isPublic(article) && article.locale === locale)
+            .slice(0, 3),
+        }));
       }
 
       const publications = await repository.listPublications();

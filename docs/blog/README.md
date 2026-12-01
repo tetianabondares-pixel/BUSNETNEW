@@ -6,9 +6,11 @@
 
 - Админский раздел `/admin/blog` встроен в кабинет и подключён к Supabase repository. Доступ ограничен ролями `super_admin`, `admin`, `content_manager`.
 - Подготовлены публичные SSR страницы, sitemap/RSS, media endpoint и отдельный `blog-verify-media` Edge Function.
+- На лендинге добавлен локализованный раздел с тремя последними опубликованными статьями и ссылками на блог в UK/EN/IT; пустой блог показывает переведённое сообщение, без фиктивных карточек.
 - Production SQL и Edge verifier применены. Последняя проверка показала 0 статей, 0 медиа и 0 активных публикаций.
-- `npm test` проходит (70/70); production build проходит с предупреждением Vite о JS chunk 1.54 MB.
+- `npm test` проходит; production build проходит с предупреждением Vite о большом JS chunk.
 - Production Vercel deployment завершён; smoke tests подтвердили `/blog` → `/blog/uk`, SSR metadata, текстовый robots, sitemap/RSS и noindex admin. Постов и RSS items пока нет.
+- Новая секция лендинга проверена локально; этот коммит ещё ожидает production deployment.
 - Реальный admin JWT upload/publish flow и выдача настоящего опубликованного media файла не проверены.
 - Production backup/PITR и внешняя копия с успешным restore не подтверждены. Владелец осведомлён и разрешил продолжать.
 - Имена/версии production migration history отличаются от локальных файлов. Не запускать `supabase db push`, пока history не сверена и не reconciled.

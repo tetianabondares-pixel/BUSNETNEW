@@ -11,6 +11,30 @@ function validCover(cover) {
   }
 }
 
+function normalizePublicArticle(article) {
+  const valid = article
+    && ["uk", "en", "it"].includes(article.locale)
+    && typeof article.postId === "string"
+    && typeof article.slug === "string"
+    && /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(article.slug)
+    && article.slug.length <= 200
+    && typeof article.title === "string"
+    && article.title.trim().length > 0
+    && typeof article.excerpt === "string"
+    && article.excerpt.trim().length > 0
+    && !Number.isNaN(Date.parse(article.publishedAt))
+    && !Number.isNaN(Date.parse(article.updatedAt))
+    && validCover(article.cover);
+  if (!valid) {
+    console.error("Skipping invalid published blog list item", {
+      postId: article?.postId,
+      locale: article?.locale,
+    });
+    return null;
+  }
+  return { ...article, status: "published", postDeleted: false };
+}
+
 export function createSupabaseBlogRepository(clientOverride) {
   let client = clientOverride;
   if (!client) {
@@ -41,27 +65,8 @@ export function createSupabaseBlogRepository(clientOverride) {
         if (error) throw error;
         if (!Array.isArray(data?.articles)) throw new Error("Invalid public blog list");
         for (const article of data.articles) {
-          const valid = article
-            && ["uk", "en", "it"].includes(article.locale)
-            && typeof article.postId === "string"
-            && typeof article.slug === "string"
-            && /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(article.slug)
-            && article.slug.length <= 200
-            && typeof article.title === "string"
-            && article.title.trim().length > 0
-            && typeof article.excerpt === "string"
-            && article.excerpt.trim().length > 0
-            && !Number.isNaN(Date.parse(article.publishedAt))
-            && !Number.isNaN(Date.parse(article.updatedAt))
-            && validCover(article.cover);
-          if (!valid) {
-            console.error("Skipping invalid published blog list item", {
-              postId: article?.postId,
-              locale: article?.locale,
-            });
-            continue;
-          }
-          articles.push({ ...article, status: "published", postDeleted: false });
+          const normalized = normalizePublicArticle(article);
+          if (normalized) articles.push(normalized);
         }
         if (data.nextCursor == null) return articles;
         const next = data.nextCursor;
@@ -77,6 +82,23 @@ export function createSupabaseBlogRepository(clientOverride) {
         cursor = next;
       }
       throw new Error("Public blog list exceeded the pagination limit");
+    },
+
+    async listFeaturedPublications(locale) {
+      if (!["uk", "en", "it"].includes(locale)) throw new Error("Invalid blog locale");
+      const { data, error } = await client.rpc("blog_public_list", {
+        p_locale: locale,
+        p_limit: 3,
+        p_before_at: null,
+        p_before_post: null,
+        p_before_locale: null,
+      });
+      if (error) throw error;
+      if (!Array.isArray(data?.articles)) throw new Error("Invalid featured blog list");
+      return data.articles
+        .slice(0, 3)
+        .map(normalizePublicArticle)
+        .filter((article) => article !== null && article.locale === locale);
     },
 
     async findByPath(locale, slug) {

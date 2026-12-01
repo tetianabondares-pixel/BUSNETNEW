@@ -22,6 +22,7 @@
     "popular": "Popular",
     "content": "Content",
     "audit": "Audit",
+    "blog": "Blog",
     "partners": "Partners",
     "faq": "FAQ",
     "login": "Sign in",
@@ -119,6 +120,7 @@
       "kyivWarsaw": "Kyiv — Warsaw",
       "lvivKrakow": "Lviv — Krakow",
       "schedule": "Trip schedules",
+      "blog": "Blog",
       "partners": "For partners / carriers",
       "baggage": "Baggage rules",
       "border": "Crossing the border",
@@ -621,6 +623,16 @@
     "subtitle": "Choose a route — the cities will be added to the search form.",
     "selectRoute": "Choose this route",
     "chooseRoute": "Choose route {{from}} — {{to}}"
+  },
+  "homeBlog": {
+    "eyebrow": "BUSNET Blog",
+    "title": "Travel stories and tips",
+    "subtitle": "Helpful reads to make planning a comfortable trip across Europe easier.",
+    "readBlog": "Read the blog",
+    "readArticle": "Read article",
+    "loading": "Loading articles...",
+    "empty": "New articles will appear here when published.",
+    "error": "We couldn't load the articles right now. Please try the blog again later."
   },
   "howItWorks": {
     "title": "How it works",

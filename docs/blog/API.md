@@ -8,11 +8,14 @@
 | `/blog/{uk,en,it}` | SSR-список; production smoke test `uk` → 200 |
 | `/blog/{locale}/{slug}` | SSR-статья/redirect; неизвестный slug → 404 |
 | `/blog/...` вне шаблона | 404 |
+| `/api/blog?kind=featured&locale={uk,en,it}` | JSON с максимум тремя последними опубликованными переводами выбранного языка; не кешируется |
 | `/sitemap.xml`, `/rss.xml` | SSR feeds; live 200, RSS без items |
 | `/blog-media/{publicId}/{hash}` | проверяет membership, размер, сигнатуру и hash; несуществующий ID live → 404 |
 | `/admin/blog` | существующая авторизация и подключённый CMS интерфейс |
 
 `createBlogHandler(repository)` вызывает `findByPath(locale,slug)`, `listTranslations(postId)`, `listPublications()` через подключённый Supabase public repository. Обработчик дополнительно проверяет `status === 'published'` и `postDeleted === false`. После Vercel deploy проверены public list, sitemap и RSS; production блог пуст.
+
+Прев'ю на лендингу використовує `listFeaturedPublications(locale)` через той самий публічний RPC, вибирає лише запитану мову і не повертає чернетки чи видалені записи. Порожній результат — успішна відповідь `{"articles":[]}`; помилка джерела даних повертає 503.
 
 SSR `renderArticle`, `renderList`, `renderSitemap`, `renderRss` — серверные функции. Экранируют текст и JSON-LD, проверяют URL и H2/H3. Путь канонического домена сейчас задан `https://www.busnetua.it`; согласовать домен и миграцию старых URL. Реальные изображения в SSR ожидаются как безопасные URL, не draft `mediaId`.
 

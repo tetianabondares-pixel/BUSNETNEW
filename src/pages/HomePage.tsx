@@ -10,6 +10,7 @@ import {
 import { HowItWorks } from "@/components/HowItWorks";
 import { ComfortSection } from "@/components/ComfortSection";
 import { FAQSection } from "@/components/FAQSection";
+import { HomeBlogSection } from "@/features/blog/HomeBlogSection";
 
 export function HomePage() {
   const { t } = useTranslation();
@@ -64,6 +65,7 @@ export function HomePage() {
       />
       <HowItWorks isDark={isDark} />
       <ComfortSection isDark={isDark} />
+      <HomeBlogSection />
       <FAQSection />
     </div>
   );
