@@ -1,3 +1,4 @@
+// Keep this server-only adapter outside api/ so Vercel does not expose it as a route.
 import { createClient } from "@supabase/supabase-js";
 
 function validCover(cover) {

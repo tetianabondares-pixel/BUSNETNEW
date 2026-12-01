@@ -1,5 +1,5 @@
 import { renderArticle, renderList, renderRss, renderSitemap } from "../src/features/blog/public-render.mjs";
-import { createSupabaseBlogRepository } from "./supabase-blog-repository.mjs";
+import { createSupabaseBlogRepository } from "../server/supabase-blog-repository.mjs";
 
 const locales = new Set(["uk", "en", "it"]);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSupabaseBlogRepository } from "../api/supabase-blog-repository.mjs";
+import { createSupabaseBlogRepository } from "../server/supabase-blog-repository.mjs";
 
 test("public publication listing follows every cursor page", async () => {
   const calls = [];
