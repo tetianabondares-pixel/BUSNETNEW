@@ -67,18 +67,11 @@
   color: #087dff;
 }
 
-.admin-dashboard__brand img {
-  flex: 0 0 40px;
-  border: 1px solid #dfe7f1;
-  border-radius: 10px;
-}
-
-.admin-dashboard__eyebrow {
-  margin: 0 0 0.15rem;
-  color: #087dff;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+.admin-dashboard__brand-home {
+  font-size: 0.78rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .admin-dashboard__landing-link {
@@ -129,11 +122,6 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   );
 }
 
-.admin-dashboard__sidebar h1 {
-  font-size: 1.15rem;
-  line-height: 1.3;
-}
-
 .admin-dashboard__sidebar nav {
   display: grid;
   gap: 0.35rem;
@@ -174,8 +162,9 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   gap: .55rem;
 }
 
-.admin-dashboard.is-sidebar-collapsed .admin-dashboard__brand > div {
-  display: none;
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__brand-home {
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
 }
 
 .admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar nav {
@@ -6829,22 +6818,6 @@ html[data-theme="dark"] .admin-dashboard__provider-log-history > li {
   .admin-dashboard__brand-toggle {
     width: 32px;
     flex-basis: 32px;
-  }
-
-  .admin-dashboard__brand img {
-    width: 34px;
-    height: 34px;
-    flex-basis: 34px;
-  }
-
-  .admin-dashboard__brand > div {
-    min-width: 0;
-  }
-
-  .admin-dashboard__sidebar h1 {
-    font-size: 0.92rem;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
   }
 }
 

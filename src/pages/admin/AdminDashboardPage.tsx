@@ -2859,12 +2859,10 @@ export function AdminDashboardPage() {
           <Link
             className="admin-dashboard__landing-link admin-dashboard__mobile-brand-link"
             to="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="BUSNET UA — відкрити лендинг у новій вкладці"
-            title="Відкрити лендинг у новій вкладці"
+            aria-label="BUSNET — перейти на лендинг"
+            title="Перейти на лендинг"
           >
-            BUSNET UA
+            BUSNET
           </Link>
         </div>
 
@@ -2894,26 +2892,14 @@ export function AdminDashboardPage() {
           >
             <Menu size={19} aria-hidden="true" />
           </button>
-          <img
-            src="/icons/busnet-192.png"
-            alt=""
-            aria-hidden="true"
-            width={40}
-            height={40}
-          />
-          <div>
-            <Link
-              className="admin-dashboard__eyebrow admin-dashboard__landing-link admin-dashboard__brand-home"
-              to="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="BUSNET UA — відкрити лендинг у новій вкладці"
-              title="Відкрити лендинг у новій вкладці"
-            >
-              BUSNET UA
-            </Link>
-            <h1>{t("admin.dashboard")}</h1>
-          </div>
+          <Link
+            className="admin-dashboard__landing-link admin-dashboard__brand-home"
+            to="/"
+            aria-label="BUSNET — перейти на лендинг"
+            title="Перейти на лендинг"
+          >
+            BUSNET
+          </Link>
           <button
             type="button"
             className="admin-dashboard__mobile-close"
