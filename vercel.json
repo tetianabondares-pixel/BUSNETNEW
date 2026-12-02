@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/en",
+      "destination": "/en.html"
+    },
+    {
+      "source": "/it",
+      "destination": "/it.html"
+    },
+    {
       "source": "/blog",
       "destination": "/api/blog?kind=root"
     },

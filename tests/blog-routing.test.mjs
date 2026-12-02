@@ -222,9 +222,14 @@ test("service worker does not intercept blog pages or feeds", () => {
   }
 });
 
-test("Vercel routes handle blog paths before SPA fallback and mark admin as noindex", () => {
+test("Vercel routes localized and blog pages before SPA fallback and mark admin as noindex", () => {
   const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   const fallback = config.rewrites.findIndex((entry) => entry.destination === "/index.html");
+  for (const [source, destination] of [["/en", "/en.html"], ["/it", "/it.html"]]) {
+    const index = config.rewrites.findIndex((entry) => entry.source === source);
+    assert.ok(index >= 0 && index < fallback, source);
+    assert.equal(config.rewrites[index].destination, destination);
+  }
   for (const source of ["/blog", "/blog/:locale", "/blog/:locale/:slug", "/blog/:path*", "/blog-media/:publicId/:contentHash", "/blog-media/:path*", "/sitemap.xml", "/rss.xml"]) {
     const index = config.rewrites.findIndex((entry) => entry.source === source);
     assert.ok(index >= 0 && index < fallback, source);
