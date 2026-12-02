@@ -15,6 +15,7 @@ import "./blog-editor.css";
 
 export type BlogAdminPanelLabels = {
   sectionTitle: string;
+  sectionSubtitle: string;
   notConnected: string;
   list: BlogPostsListLabels;
   editor: BlogDraftEditorLabels;

@@ -7,9 +7,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BUSNET UA" />
+    <link rel="stylesheet" href="/busnet-loader.css" />
     <title>BUSNET UA — Автобусні подорожі Європою</title>
     <meta name="description" content="BUSNET UA — зручний пошук автобусних рейсів і подорожей Європою." />
-ЕМЕЙЛ     <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://www.busnetua.it/" />
     <link rel="alternate" hreflang="uk" href="https://www.busnetua.it/" />
     <link rel="alternate" hreflang="en" href="https://www.busnetua.it/en" />
@@ -26,16 +27,14 @@
     <meta name="twitter:image" content="https://busnetua.it/icons/busnet-512.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="64x64" href="/icons/busnet-favicon.png" />
-    <link rel="apple-touch-icon" href="/icons/busnet-192.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/busnet-180.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="busnet-loading" role="status" aria-label="BUSNET UA">
+        <span class="busnet-loading__wordmark">BUSNET UA</span>
+      </main>
+    </div>
     <script>
       const envValue = (value) => value.startsWith("%VITE_") ? "" : value;
       window.BUSNET_MARKETING_CONFIG = {

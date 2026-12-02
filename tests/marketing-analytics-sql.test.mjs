@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
-const migrationUrl = new URL("../supabase/migrations/20261201150000_marketing_analytics.sql", import.meta.url);
+const migrationUrl = new URL("../supabase/migrations/20261201234644_marketing_analytics.sql", import.meta.url);
+const visitorNotificationsMigrationUrl = new URL("../supabase/migrations/20261202014000_marketing_visitor_notifications.sql", import.meta.url);
 const analyticsSessionId = "123e4567-e89b-12d3-a456-426614174001";
 const fromLocationId = "123e4567-e89b-12d3-a456-426614174002";
 const toLocationId = "123e4567-e89b-12d3-a456-426614174003";
@@ -11,6 +12,8 @@ const routeId = "123e4567-e89b-12d3-a456-426614174004";
 const tripId = "123e4567-e89b-12d3-a456-426614174005";
 const bookingId = "123e4567-e89b-12d3-a456-426614174006";
 const analystId = "123e4567-e89b-12d3-a456-426614174007";
+const adminId = "123e4567-e89b-12d3-a456-426614174013";
+const advertisingOnlySessionId = "123e4567-e89b-12d3-a456-426614174014";
 
 test("marketing analytics requires consent, records real booking state and protects reports", async () => {
   const db = new PGlite();
@@ -19,10 +22,24 @@ test("marketing analytics requires consent, records real booking state and prote
       create role anon;
       create role authenticated;
       create role service_role;
+      create publication supabase_realtime;
       create schema auth;
+      create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
+      create table public.admin_notifications(
+        id uuid primary key default gen_random_uuid(),
+        recipient_id uuid not null references auth.users(id) on delete cascade,
+        type text not null check (type in ('new_booking', 'cancellation_request', 'booking_status')),
+        booking_id uuid,
+        passenger_id uuid,
+        title text not null,
+        message text not null,
+        metadata jsonb not null default '{}'::jsonb,
+        read_at timestamptz,
+        created_at timestamptz not null default now()
+      );
       create table public.admin_profiles(
         user_id uuid primary key,
         role text not null,
@@ -58,10 +75,12 @@ test("marketing analytics requires consent, records real booking state and prote
       insert into public.trips values ('${tripId}', '${routeId}');
       insert into public.bookings(id, status, trip_id)
         values ('${bookingId}', 'pending', '${tripId}');
+      insert into auth.users values ('${analystId}'), ('${adminId}');
       insert into public.admin_profiles(user_id, role)
-        values ('${analystId}', 'marketing_analyst');
+        values ('${analystId}', 'marketing_analyst'), ('${adminId}', 'admin');
     `);
     await db.exec(await readFile(migrationUrl, "utf8"));
+    await db.exec(await readFile(visitorNotificationsMigrationUrl, "utf8"));
 
     const permissions = await db.query(`
       select
@@ -89,6 +108,25 @@ test("marketing analytics requires consent, records real booking state and prote
         '${analyticsSessionId}', true, true, 'policy-v1', 'facebook', 'social', 'summer', null, 'fb-click-1', null
       ) result
     `)).rows[0].result, true);
+    await db.exec("reset role");
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.admin_notifications
+       where recipient_id = '${adminId}' and type = 'new_visitor'
+    `)).rows[0].count, 1);
+    await db.exec("set role anon");
+    assert.equal((await db.query(`
+      select public.marketing_record_consent(
+        '${advertisingOnlySessionId}', false, true, 'policy-v1'
+      ) result
+    `)).rows[0].result, true);
+    await db.exec("reset role");
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.admin_notifications
+       where recipient_id = '${adminId}' and type = 'new_visitor'
+    `)).rows[0].count, 1);
+    await db.exec("set role anon");
     const pageEventId = "123e4567-e89b-12d3-a456-426614174008";
     assert.equal((await db.query(`
       select public.marketing_record_event(
@@ -171,6 +209,18 @@ test("marketing analytics requires consent, records real booking state and prote
     `);
     assert.equal(cleanup.rows[0].events_left, 0);
     assert.equal(cleanup.rows[0].booking_session, null);
+    await db.exec("set role anon");
+    assert.equal((await db.query(`
+      select public.marketing_record_consent(
+        '${analyticsSessionId}', true, false, 'policy-v1'
+      ) result
+    `)).rows[0].result, true);
+    await db.exec("reset role");
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.admin_notifications
+       where recipient_id = '${adminId}' and type = 'new_visitor'
+    `)).rows[0].count, 1);
   } finally {
     await db.close();
   }

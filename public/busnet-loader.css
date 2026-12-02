@@ -1,0 +1,47 @@
+.busnet-loading {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(80, 175, 255, 0.13), transparent 52%),
+    #f4f7fb;
+}
+
+.busnet-loading__wordmark {
+  color: #0756bf;
+  background: linear-gradient(110deg, #07459d 0%, #087dff 28%, #48d5ff 50%, #246be0 72%, #07459d 100%);
+  background-size: 250% 100%;
+  background-position: 0 50%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 8px 20px rgba(8, 125, 255, 0.2));
+  font-family: "Geist", Inter, "Segoe UI", sans-serif;
+  font-size: clamp(2.2rem, 9vw, 4.5rem);
+  font-weight: 850;
+  letter-spacing: 0.11em;
+  line-height: 1;
+  text-transform: uppercase;
+  animation: busnet-loading-shimmer 2.4s ease-in-out infinite,
+    busnet-loading-breathe 2.8s ease-in-out infinite;
+}
+
+@keyframes busnet-loading-shimmer {
+  0%, 100% { background-position: 0 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes busnet-loading-breathe {
+  0%, 100% { transform: scale(0.98); }
+  50% { transform: scale(1.025); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busnet-loading__wordmark {
+    background-position: 50% 50%;
+    animation: none;
+  }
+}

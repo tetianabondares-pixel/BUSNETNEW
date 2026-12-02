@@ -44,7 +44,7 @@ export function RootLayout() {
       style={{
         display: "flex",
         flexDirection: "column",
-        minHeight: "100vh",
+        minHeight: "100dvh",
         background: tokens.colorBg,
         color: tokens.colorText,
         transition: "background-color 300ms ease, color 300ms ease",

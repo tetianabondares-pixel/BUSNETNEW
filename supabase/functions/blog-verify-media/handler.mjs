@@ -20,15 +20,30 @@ function imageMime(bytes) {
   return null;
 }
 
-async function createPreviewUrl(privilegedClient, path) {
+async function createPreviewUrls(privilegedClient, paths) {
+  if (paths.length === 0) return new Map();
   const { data, error } = await privilegedClient.storage
     .from("blog-drafts-private")
-    .createSignedUrl(path, 60 * 30);
+    .createSignedUrls(paths, 60 * 30);
   if (error) throw error;
-  if (typeof data?.signedUrl !== "string" || !data.signedUrl) {
-    throw new Error("Invalid signed media preview response");
+  if (!Array.isArray(data)) throw new Error("Invalid signed media preview response");
+  const signedUrls = new Map();
+  for (const item of data) {
+    if (item?.error || typeof item?.path !== "string" ||
+        typeof item.signedUrl !== "string" || !item.signedUrl) {
+      throw new Error("Invalid signed media preview response");
+    }
+    signedUrls.set(item.path, item.signedUrl);
   }
-  return data.signedUrl;
+  if (signedUrls.size !== paths.length) throw new Error("Incomplete signed media preview response");
+  if (paths.some((path) => !signedUrls.has(path))) throw new Error("Incomplete signed media preview response");
+  return signedUrls;
+}
+
+async function createPreviewUrl(privilegedClient, path) {
+  const signedUrl = (await createPreviewUrls(privilegedClient, [path])).get(path);
+  if (!signedUrl) throw new Error("Invalid signed media preview response");
+  return signedUrl;
 }
 
 export function createMediaVerifier({ userClient, privilegedClient }) {
@@ -40,17 +55,39 @@ export function createMediaVerifier({ userClient, privilegedClient }) {
     if (!match) return response(401, { error: "Authentication required" });
     let body;
     try { body = await request.json(); } catch { return response(400, { error: "Invalid request" }); }
-    if (!body || typeof body !== "object" || typeof body.postId !== "string" ||
-        !uuid.test(body.postId)) return response(400, { error: "Invalid request" });
+    if (!body || typeof body !== "object" || Array.isArray(body)) return response(400, { error: "Invalid request" });
     const operation = body.operation ?? "verify";
+    const previewPostByMedia = new Map();
     if (operation === "preview") {
-      if (!Array.isArray(body.mediaIds) || body.mediaIds.length < 1 || body.mediaIds.length > 100 ||
+      if (typeof body.postId !== "string" || !uuid.test(body.postId) ||
+          !Array.isArray(body.mediaIds) || body.mediaIds.length < 1 || body.mediaIds.length > 100 ||
           body.mediaIds.some((id) => typeof id !== "string" || !uuid.test(id)) ||
           new Set(body.mediaIds).size !== body.mediaIds.length) {
         return response(400, { error: "Invalid media request" });
       }
+      for (const id of body.mediaIds) previewPostByMedia.set(id, body.postId);
+    } else if (operation === "preview-batch") {
+      if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) {
+        return response(400, { error: "Invalid media request" });
+      }
+      let totalMedia = 0;
+      for (const item of body.items) {
+        if (!item || typeof item.postId !== "string" || !uuid.test(item.postId) ||
+            !Array.isArray(item.mediaIds) || item.mediaIds.length < 1 ||
+            item.mediaIds.some((id) => typeof id !== "string" || !uuid.test(id))) {
+          return response(400, { error: "Invalid media request" });
+        }
+        totalMedia += item.mediaIds.length;
+        if (totalMedia > 100) return response(400, { error: "Invalid media request" });
+        for (const id of item.mediaIds) {
+          if (previewPostByMedia.has(id)) return response(400, { error: "Invalid media request" });
+          previewPostByMedia.set(id, item.postId);
+        }
+      }
     } else if (operation === "verify") {
-      if (typeof body.path !== "string") return response(400, { error: "Invalid request" });
+      if (typeof body.postId !== "string" || !uuid.test(body.postId) || typeof body.path !== "string") {
+        return response(400, { error: "Invalid request" });
+      }
       const pathParts = body.path.split("/");
       if (pathParts.length !== 2 || pathParts[0] !== body.postId || !uuid.test(pathParts[1])) {
         return response(400, { error: "Invalid media path" });
@@ -68,25 +105,34 @@ export function createMediaVerifier({ userClient, privilegedClient }) {
       });
       if (roleError) throw roleError;
       if (allowed !== true) return response(403, { error: "Forbidden" });
-      if (operation === "preview") {
-        const { data: rows, error: queryError } = await privilegedClient.from("blog_media")
-          .select("id,private_path")
-          .eq("owner_post_id", body.postId)
-          .eq("state", "verified")
-          .in("id", body.mediaIds);
+      if (operation === "preview" || operation === "preview-batch") {
+        const mediaIds = [...previewPostByMedia.keys()];
+        let query = privilegedClient.from("blog_media")
+          .select("id,private_path,owner_post_id")
+          .eq("state", "verified");
+        if (operation === "preview") query = query.eq("owner_post_id", body.postId);
+        const { data: rows, error: queryError } = await query.in("id", mediaIds);
         if (queryError) throw queryError;
         if (!Array.isArray(rows)) throw new Error("Invalid media preview query response");
+        const paths = [];
+        const mediaByPath = new Map();
         const previews = {};
         for (const row of rows) {
-          if (!row || !body.mediaIds.includes(row.id) || typeof row.id !== "string" ||
-              typeof row.private_path !== "string") {
+          const expectedPostId = typeof row?.id === "string" ? previewPostByMedia.get(row.id) : undefined;
+          if (!expectedPostId || row.owner_post_id !== expectedPostId || typeof row.private_path !== "string") {
             throw new Error("Invalid media preview record");
           }
           const pathParts = row.private_path.split("/");
-          if (pathParts.length !== 2 || pathParts[0] !== body.postId || !uuid.test(pathParts[1])) {
+          if (pathParts.length !== 2 || pathParts[0] !== expectedPostId || !uuid.test(pathParts[1])) {
             throw new Error("Invalid private media path");
           }
-          previews[row.id] = await createPreviewUrl(privilegedClient, row.private_path);
+          paths.push(row.private_path);
+          mediaByPath.set(row.private_path, row.id);
+        }
+        const signedUrls = await createPreviewUrls(privilegedClient, paths);
+        for (const [path, mediaId] of mediaByPath) {
+          const signedUrl = signedUrls.get(path);
+          if (signedUrl) previews[mediaId] = signedUrl;
         }
         return response(200, { previews });
       }

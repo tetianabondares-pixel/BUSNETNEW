@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F4F7FB" />
+    <title>BUSNET — немає з'єднання</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { min-height: 100%; margin: 0; }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+        background: #f4f7fb;
+        color: #101828;
+        font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      main { width: min(100%, 28rem); }
+      img { display: block; width: min(42vw, 150px); height: auto; margin: 0 auto 1.5rem; border-radius: 20px; }
+      h1 { margin: 0 0 .65rem; font-size: clamp(1.5rem, 6vw, 2rem); }
+      p { margin: 0 0 1.5rem; color: #475467; }
+      a {
+        display: inline-flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: center;
+        padding: .7rem 1.2rem;
+        border-radius: 12px;
+        background: #087dff;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/busnet-180.png" width="180" height="180" alt="BUSNET" />
+      <h1>Немає з'єднання</h1>
+      <p>Перевірте підключення до інтернету й спробуйте відкрити BUSNET ще раз.</p>
+      <a href="/">Спробувати знову</a>
+    </main>
+  </body>
+</html>

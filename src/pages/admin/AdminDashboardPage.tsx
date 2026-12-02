@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useDeleteExperience } from "@/components/GlobalDeleteExperience";
@@ -74,6 +74,7 @@ import { useTouchGestures } from "@/lib/useTouchGestures";
 import { blogLabels } from "@/features/blog/blog-labels";
 import { BlogAdminRouteGuard } from "@/features/blog/BlogAdminRouteGuard";
 import { SupabaseBlogRepository } from "@/features/blog/supabase-blog-repository";
+import { BusnetLoadingScreen } from "@/components/BusnetLoadingScreen";
 import "./AdminDashboardPage.css";
 
 type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings" | "marketing";
@@ -289,7 +290,7 @@ type BookingDashboardSummary = {
 
 type AdminNotification = {
   id: string;
-  type: "new_booking" | "cancellation_request" | "booking_status";
+  type: "new_booking" | "cancellation_request" | "booking_status" | "new_visitor";
   booking_id: string | null;
   passenger_id: string | null;
   title: string;
@@ -658,6 +659,8 @@ export function AdminDashboardPage() {
   const location = useLocation();
   const { resolved, setMode } = useTheme();
   const { requestDelete } = useDeleteExperience();
+  const blogRepository = useMemo(() => new SupabaseBlogRepository(), []);
+  const blogMediaPreviews = useMemo<Record<string, string>>(() => ({}), []);
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -2463,6 +2466,8 @@ export function AdminDashboardPage() {
         await loadBookings();
         navigate("/admin/bookings");
       }
+    } else if (notification.type === "new_visitor") {
+      navigate("/admin/marketing");
     }
   };
 
@@ -2622,7 +2627,7 @@ export function AdminDashboardPage() {
   };
 
   if (loading) {
-    return <main className="admin-dashboard"><p className="admin-dashboard__loading">{t("admin.loading")}</p></main>;
+    return <BusnetLoadingScreen />;
   }
 
   if (!authorized) {
@@ -2878,10 +2883,10 @@ export function AdminDashboardPage() {
           <Link
             className="admin-dashboard__landing-link admin-dashboard__mobile-brand-link"
             to="/"
-            aria-label="BUSNET — перейти на лендинг"
+            aria-label="BUSNET UA — перейти на лендинг"
             title="Перейти на лендинг"
           >
-            BUSNET
+            BUSNET UA
           </Link>
         </div>
 
@@ -2914,10 +2919,10 @@ export function AdminDashboardPage() {
           <Link
             className="admin-dashboard__landing-link admin-dashboard__brand-home"
             to="/"
-            aria-label="BUSNET — перейти на лендинг"
+            aria-label="BUSNET UA — перейти на лендинг"
             title="Перейти на лендинг"
           >
-            BUSNET
+            BUSNET UA
           </Link>
           <button
             type="button"
@@ -4349,14 +4354,17 @@ export function AdminDashboardPage() {
         )}
         {tab === "blog" && (
           <>
-            <header className="admin-dashboard__header">
-              <div><h2>{blogLabels[blogLocale].sectionTitle}</h2></div>
+            <header className="admin-dashboard__header admin-dashboard__header--blog">
+              <div>
+                <h2>{blogLabels[blogLocale].sectionTitle}</h2>
+                <p>{blogLabels[blogLocale].sectionSubtitle}</p>
+              </div>
             </header>
             <div className="admin-dashboard__panel">
               <BlogAdminRouteGuard
-                repository={new SupabaseBlogRepository()}
+                repository={blogRepository}
                 labels={blogLabels[blogLocale]}
-                mediaPreviews={{}}
+                mediaPreviews={blogMediaPreviews}
                 canDeletePermanently={role === "super_admin" || role === "admin"}
               />
             </div>
@@ -4584,6 +4592,8 @@ export function AdminDashboardPage() {
               aria-expanded={hubOpen || busiProfilePeekOpen}
               aria-controls={hubOpen ? "busi-center-panel" : busiProfilePeekOpen ? "busi-profile-peek-card" : undefined}
               title="BUSI — AI-асистент BUSNET"
+              onContextMenu={(event) => event.preventDefault()}
+              onDragStart={(event) => event.preventDefault()}
               onPointerDown={(event) => {
                 if (busiDocking) return;
                 robotDockTriggeredRef.current = false;
@@ -4613,7 +4623,7 @@ export function AdminDashboardPage() {
                       setBusiDocking(false);
                       setBusiDocked(true);
                     }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 680);
-                  }, 550);
+                  }, 400);
                 }
                 if (robotPreferences.draggable) {
                   robotDragRef.current = true;

@@ -161,35 +161,41 @@ export function BlogPostsList({ repository, labels, mediaPreviews, canDeletePerm
     const pending = posts.flatMap((post) => {
       const coverId = preferredTranslation(post, filter.locale)?.draft.coverId;
       const requestKey = coverId ? `${post.id}:${coverId}` : "";
-      return coverId && !mediaPreviews[coverId] && !coverPreviews[coverId] && !coverPreviewRequests.current.has(requestKey)
+      return coverId && !mediaPreviews[coverId] && !coverPreviews[coverId] &&
+        !failedCoverPreviews[coverId] && !coverPreviewRequests.current.has(requestKey)
         ? [{ postId: post.id, mediaId: coverId, requestKey }]
         : [];
     });
     if (pending.length === 0) return;
 
     pending.forEach(({ requestKey }) => coverPreviewRequests.current.add(requestKey));
-    let nextIndex = 0;
-    const loadNextPreview = async () => {
-      while (nextIndex < pending.length) {
-        const request = pending[nextIndex];
-        nextIndex += 1;
-        try {
-          const previews = await repository.getMediaPreviews(request.postId, [request.mediaId]);
-          const previewUrl = previews[request.mediaId];
-          if (!previewUrl) {
-            setFailedCoverPreviews((previous) => ({ ...previous, [request.mediaId]: true }));
-            continue;
-          }
-          setCoverPreviews((previous) => ({ ...previous, [request.mediaId]: previewUrl }));
-        } catch {
-          setFailedCoverPreviews((previous) => ({ ...previous, [request.mediaId]: true }));
-        } finally {
-          coverPreviewRequests.current.delete(request.requestKey);
+    const loadPreviews = async () => {
+      try {
+        const previews = await repository.getMediaPreviewsBatch(
+          pending.map(({ postId, mediaId }) => ({ postId, mediaIds: [mediaId] })),
+        );
+        const failedIds = pending
+          .filter(({ mediaId }) => !previews[mediaId])
+          .map(({ mediaId }) => mediaId);
+        setCoverPreviews((previous) => ({ ...previous, ...previews }));
+        if (failedIds.length > 0) {
+          setFailedCoverPreviews((previous) => ({
+            ...previous,
+            ...Object.fromEntries(failedIds.map((id) => [id, true])),
+          }));
         }
+      } catch (reason) {
+        console.error("Could not load blog cover previews", reason);
+        setFailedCoverPreviews((previous) => ({
+          ...previous,
+          ...Object.fromEntries(pending.map(({ mediaId }) => [mediaId, true])),
+        }));
+      } finally {
+        pending.forEach(({ requestKey }) => coverPreviewRequests.current.delete(requestKey));
       }
     };
-    void Promise.all(Array.from({ length: Math.min(4, pending.length) }, () => loadNextPreview()));
-  }, [posts, filter.locale, repository, mediaPreviews, coverPreviews]);
+    void loadPreviews();
+  }, [posts, filter.locale, repository, mediaPreviews, coverPreviews, failedCoverPreviews]);
 
   const loadMore = async () => {
     if (!nextCursor || loading || loadingMoreRef.current || busyRef.current) return;
@@ -267,7 +273,7 @@ export function BlogPostsList({ repository, labels, mediaPreviews, canDeletePerm
   return (
     <section className="blog-posts">
       <header className="blog-posts__header">
-        <h1>{labels.heading}</h1>
+        {labels.heading && <h1>{labels.heading}</h1>}
         <div className="blog-posts__create-actions">
           <button className="blog-posts__create" type="button" disabled={busy} onClick={() => {
             setQuickDialogMode("compose");
@@ -361,9 +367,22 @@ export function BlogPostsList({ repository, labels, mediaPreviews, canDeletePerm
                   {cover ? (
                     <img className="blog-posts__cover-thumbnail" src={cover} alt={selected?.draft.coverAlt || ""} loading="lazy" />
                   ) : coverId ? (
-                    <span className="blog-posts__cover-placeholder" role="status">
-                      {failedCoverPreviews[coverId] ? labels.previewUnavailable : labels.loading}
-                    </span>
+                    failedCoverPreviews[coverId] ? (
+                      <button
+                        type="button"
+                        className="blog-posts__cover-placeholder blog-posts__cover-retry"
+                        aria-label={`${labels.retry}: ${selected?.draft.title || labels.untitled}`}
+                        onClick={() => setFailedCoverPreviews((previous) => {
+                          const next = { ...previous };
+                          delete next[coverId];
+                          return next;
+                        })}
+                      >
+                        {labels.previewUnavailable} · {labels.retry}
+                      </button>
+                    ) : (
+                      <span className="blog-posts__cover-placeholder" role="status">{labels.loading}</span>
+                    )
                   ) : null}
                   <h2>{selected?.draft.title || labels.untitled}</h2>
                 </div>

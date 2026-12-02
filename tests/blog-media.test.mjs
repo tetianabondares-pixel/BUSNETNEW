@@ -28,13 +28,13 @@ async function request(route, options = {}) {
   return response;
 }
 
-test("published media is verified and sent without caching", async () => {
+test("published media is verified and sent with a short public cache lifetime", async () => {
   const route = createBlogMediaHandler({ async findPublishedMedia() { return published; } });
   const response = await request(route);
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body, bytes);
   assert.equal(response.headers["Content-Type"], "image/png");
-  assert.equal(response.headers["Cache-Control"], "no-store");
+  assert.equal(response.headers["Cache-Control"], "public, max-age=300, s-maxage=300, must-revalidate");
   assert.equal(response.headers["X-Content-Type-Options"], "nosniff");
   const head = await request(route, { method: "HEAD" });
   assert.equal(head.statusCode, 200);
@@ -47,6 +47,7 @@ test("hidden media, deleted posts and malformed paths do not expose bytes", asyn
     const response = await request(createBlogMediaHandler({ async findPublishedMedia() { return media; } }));
     assert.equal(response.statusCode, 404);
     assert.equal(response.headers["X-Robots-Tag"], "noindex, nofollow");
+    assert.equal(response.headers["Cache-Control"], "no-store");
   }
   let called = false;
   const route = createBlogMediaHandler({ async findPublishedMedia() { called = true; return published; } });
@@ -120,7 +121,7 @@ test("streams a large verified image through a real HTTP response", async () => 
     await once(server, "listening");
     const response = await fetch(`http://127.0.0.1:${server.address().port}`);
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=300, s-maxage=300, must-revalidate");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), image);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

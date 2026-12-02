@@ -543,7 +543,7 @@ html[data-theme="dark"] .search-widget-swap {
   .app-header--standard {
     flex-wrap: wrap;
     gap: 0.65rem;
-    padding: 0.35rem 1.25rem !important;
+    padding: calc(0.35rem + env(safe-area-inset-top)) 1.25rem 0.35rem !important;
   }
 
   .app-header--landing > a:first-child,
@@ -586,7 +586,7 @@ html[data-theme="dark"] .search-widget-swap {
   .app-header--landing,
   .app-header--passenger-auth,
   .app-header--standard {
-    padding: 0.25rem 0.8rem !important;
+    padding: calc(0.25rem + env(safe-area-inset-top)) 0.8rem 0.25rem !important;
   }
 
   .app-header--landing > div:last-child > div:first-child,
@@ -876,6 +876,14 @@ html[data-theme="dark"] .search-widget-swap {
 
   .home-hero__content {
     padding-top: 1.75rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }
 

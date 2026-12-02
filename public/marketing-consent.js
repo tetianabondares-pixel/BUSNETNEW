@@ -22,8 +22,8 @@
   const copy = {
     uk: {
       title: "Налаштування приватності",
-      intro: "Необов’язкові аналітичні та рекламні технології працюють лише за вашим вибором.",
-      privacy: "Політика приватності",
+      intro: "Необов’язкові аналітичні та рекламні технології запускаються лише за вашою згодою. Ви можете користуватися сайтом і без неї.",
+      privacy: "Докладніше про cookies",
       analytics: "Аналітика використання сайту",
       advertising: "Рекламна аналітика та вимірювання реклами",
       required: "Необхідне зберігання налаштувань і роботи сайту",
@@ -38,8 +38,8 @@
     },
     en: {
       title: "Privacy choices",
-      intro: "Optional analytics and advertising technologies run only if you choose them.",
-      privacy: "Privacy notice",
+      intro: "Optional analytics and advertising technologies run only with your consent. You can use the site without consenting.",
+      privacy: "More about cookies",
       analytics: "Website usage analytics",
       advertising: "Advertising analytics and measurement",
       required: "Storage required for site operation and your preferences",
@@ -54,8 +54,8 @@
     },
     it: {
       title: "Scelte sulla privacy",
-      intro: "Le tecnologie facoltative di analisi e pubblicità si attivano solo con il tuo consenso.",
-      privacy: "Informativa sulla privacy",
+      intro: "Le tecnologie facoltative di analisi e pubblicità si attivano solo con il tuo consenso. Puoi utilizzare il sito anche senza acconsentire.",
+      privacy: "Maggiori informazioni sui cookie",
       analytics: "Analisi dell'utilizzo del sito",
       advertising: "Analisi e misurazione pubblicitaria",
       required: "Memorizzazione necessaria per il funzionamento del sito e delle preferenze",
@@ -69,11 +69,16 @@
       reopen: "Scelte sulla privacy",
     },
   };
-  const locale = ["en", "it"].includes(document.documentElement.lang)
-    ? document.documentElement.lang
-    : "uk";
+  const getLocale = () => {
+    const language = document.documentElement.lang.toLowerCase();
+    if (language === "en" || language === "it") return language;
+    if (/^\/it(?:\/|$)/.test(window.location.pathname)) return "it";
+    if (/^\/en(?:\/|$)/.test(window.location.pathname)) return "en";
+    return "uk";
+  };
+  let locale = getLocale();
   let text = copy[locale];
-  const policyUrl = safePolicyUrl(config.privacyPolicyUrl);
+  let policyUrl = getCookiePolicyUrl(locale);
   const configured = Boolean(config.consentVersion && policyUrl && config.supabaseUrl && config.publishableKey);
   let currentConsent = readConsent();
   let pendingAttribution = readAttribution();
@@ -92,12 +97,26 @@
     }
   }
 
+  function getCookiePolicyUrl(currentLocale) {
+    const path = currentLocale === "it"
+      ? "/it/cookies"
+      : currentLocale === "en"
+        ? "/en/cookies"
+        : "/cookies";
+    return safePolicyUrl(new URL(path, window.location.origin).href);
+  }
+
   function readConsent() {
     try {
       const value = JSON.parse(window.localStorage.getItem(storageKey) || "null");
       if (!value || value.version !== config.consentVersion
           || typeof value.analytics !== "boolean"
-          || typeof value.advertising !== "boolean") return null;
+          || typeof value.advertising !== "boolean"
+          || typeof value.updatedAt !== "string") return null;
+      const savedAt = new Date(value.updatedAt);
+      if (!Number.isFinite(savedAt.getTime()) || savedAt.getTime() > Date.now()) return null;
+      savedAt.setMonth(savedAt.getMonth() + 6);
+      if (Date.now() >= savedAt.getTime()) return null;
       return value;
     } catch (error) {
       console.error("Marketing consent could not be read", error instanceof Error ? error.name : "unknown");
@@ -222,6 +241,7 @@
     }
 
     currentConsent = choices;
+    renderReopenControl();
     if (choices.analytics || choices.advertising) {
       const id = ensureSession();
       if (id) void requestMarketing("consent", consentPayload(choices, id));
@@ -374,9 +394,16 @@
   }
 
   function renderReopenControl() {
-    if (document.querySelector(".busnet-consent__reopen")) return;
+    const existing = document.querySelector(".busnet-consent__reopen");
+    const hasValidConsent = currentConsent?.version === config.consentVersion;
+    if (existing) {
+      existing.hidden = !hasValidConsent;
+      existing.textContent = text.reopen;
+      return;
+    }
     const button = createElement("button", "busnet-consent__reopen", text.reopen);
     button.type = "button";
+    button.hidden = !hasValidConsent;
     button.addEventListener("click", () => renderBanner(true));
     document.body.appendChild(button);
   }
@@ -398,7 +425,18 @@
 
     const title = createElement("h2", "", text.title);
     title.id = "busnet-consent-title";
-    panel.appendChild(title);
+    const heading = createElement("div", "busnet-consent__header");
+    heading.appendChild(title);
+    const close = createElement("button", "busnet-consent__close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", configured ? text.reject : text.close);
+    close.title = configured ? text.reject : text.close;
+    close.addEventListener("click", () => {
+      if (configured) saveConsent(false, false);
+      else panel.hidden = true;
+    });
+    heading.appendChild(close);
+    panel.appendChild(heading);
     panel.appendChild(createElement("p", "", configured ? text.intro : text.unavailable));
 
     if (policyUrl) {
@@ -445,7 +483,6 @@
     settings.addEventListener("click", () => renderBanner(true));
     const accept = createElement("button", "", text.accept);
     accept.type = "button";
-    accept.dataset.primary = "true";
     accept.addEventListener("click", () => saveConsent(true, true));
     actions.append(reject, settings, accept);
     panel.appendChild(actions);
@@ -477,12 +514,10 @@
       renderBanner(true);
     },
     refresh() {
-      const currentLocale = ["en", "it"].includes(document.documentElement.lang)
-        ? document.documentElement.lang
-        : "uk";
-      text = copy[currentLocale];
-      const reopen = document.querySelector(".busnet-consent__reopen");
-      if (reopen) reopen.textContent = text.reopen;
+      locale = getLocale();
+      text = copy[locale];
+      policyUrl = getCookiePolicyUrl(locale);
+      renderReopenControl();
       renderBanner();
     },
   };
@@ -495,11 +530,7 @@
     if (!document.getElementById("root")) trackPageView();
   } else {
     currentConsent = null;
-    if (configured) {
-      renderBanner();
-    } else {
-      renderBanner();
-    }
+    if (configured) renderBanner();
   }
 
   window.addEventListener("popstate", () => {

@@ -17,6 +17,7 @@ function fixture({
 } = {}) {
   const calls = [];
   const signedPaths = [];
+  const signedUrlBatches = [];
   const route = createMediaVerifier({
     userClient() {
       return {
@@ -36,7 +37,7 @@ function fixture({
             filters[column] = values;
             return Promise.resolve({
               data: previewRows.filter((row) =>
-                row.owner_post_id === filters.owner_post_id &&
+                (!filters.owner_post_id || row.owner_post_id === filters.owner_post_id) &&
                 row.state === filters.state &&
                 filters.id.includes(row.id)),
             });
@@ -53,6 +54,19 @@ function fixture({
               signedPaths.push(assetPath);
               return { data: { signedUrl: `https://signed.example/${assetPath}` } };
             },
+            async createSignedUrls(paths, expiry) {
+              assert.equal(expiry, 60 * 30);
+              signedPaths.push(...paths);
+              signedUrlBatches.push(paths);
+              return {
+                data: paths.map((assetPath) => ({
+                  path: assetPath,
+                  signedUrl: `https://signed.example/${assetPath}`,
+                  error: null,
+                })),
+                error: null,
+              };
+            },
           };
         },
       },
@@ -62,7 +76,7 @@ function fixture({
       },
     },
   });
-  return { route, calls, signedPaths };
+  return { route, calls, signedPaths, signedUrlBatches };
 }
 
 function request(body, token = "valid") {
@@ -101,6 +115,47 @@ test("preview requests sign only verified media owned by the requested post", as
     previews: { [mediaId]: `https://signed.example/${path}` },
   });
   assert.deepEqual(signedPaths, [path]);
+});
+
+test("batch preview signs covers from multiple posts in one storage request", async () => {
+  const secondPostId = "123e4567-e89b-12d3-a456-426614174010";
+  const secondMediaId = "123e4567-e89b-12d3-a456-426614174011";
+  const secondPath = `${secondPostId}/123e4567-e89b-12d3-a456-426614174012`;
+  const { route, signedUrlBatches } = fixture({
+    previewRows: [
+      { id: mediaId, private_path: path, owner_post_id: postId, state: "verified" },
+      { id: secondMediaId, private_path: secondPath, owner_post_id: secondPostId, state: "verified" },
+    ],
+  });
+  const result = await route(request({
+    operation: "preview-batch",
+    items: [
+      { postId, mediaIds: [mediaId] },
+      { postId: secondPostId, mediaIds: [secondMediaId] },
+    ],
+  }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {
+    previews: {
+      [mediaId]: `https://signed.example/${path}`,
+      [secondMediaId]: `https://signed.example/${secondPath}`,
+    },
+  });
+  assert.deepEqual(signedUrlBatches, [[path, secondPath]]);
+});
+
+test("batch preview does not sign a media ID for a different owning post", async () => {
+  const otherPostId = "123e4567-e89b-12d3-a456-426614174020";
+  const otherPath = `${otherPostId}/123e4567-e89b-12d3-a456-426614174021`;
+  const { route, signedPaths } = fixture({
+    previewRows: [{ id: mediaId, private_path: otherPath, owner_post_id: otherPostId, state: "verified" }],
+  });
+  const result = await route(request({
+    operation: "preview-batch",
+    items: [{ postId, mediaIds: [mediaId] }],
+  }));
+  assert.equal(result.status, 500);
+  assert.deepEqual(signedPaths, []);
 });
 
 test("verifier rejects wrong roles, wrong paths and unsupported bytes", async () => {

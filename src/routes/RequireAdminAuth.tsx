@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { useTranslation } from "react-i18next";
+import { BusnetLoadingScreen } from "@/components/BusnetLoadingScreen";
 
 type AdminAuthState = "loading" | "authorized" | "guest" | "forbidden";
 
@@ -53,13 +54,7 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
   }, []);
 
   if (authState === "loading") {
-    return (
-      <main className="admin-dashboard">
-        <p className="admin-dashboard__loading" role="status">
-          {t("admin.loading")}
-        </p>
-      </main>
-    );
+    return <BusnetLoadingScreen />;
   }
   if (authState === "guest") {
     return <Navigate to="/admin/login" replace state={{ from: location }} />;

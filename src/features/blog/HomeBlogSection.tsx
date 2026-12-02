@@ -130,7 +130,8 @@ export function HomeBlogSection() {
                       <img
                         alt={article.cover.alt}
                         decoding="async"
-                        loading="lazy"
+                        fetchPriority="low"
+                        loading="eager"
                         onError={(event) => {
                           event.currentTarget.hidden = true;
                         }}

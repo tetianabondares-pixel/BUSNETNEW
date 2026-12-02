@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Activity,
   BarChart3,
+  Bell,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronLeft,
@@ -27,6 +28,7 @@ type SourceRow = {
   bookings: number;
 };
 type EventRow = { event: string; count: number };
+type VisitorNotification = { id: string; title: string; message: string };
 type MarketingReport = {
   period: { from: string; to: string };
   metrics: {
@@ -104,6 +106,10 @@ export function MarketingAnalyticsPage() {
   const [report, setReport] = useState<MarketingReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"denied" | "failed" | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
+    () => "Notification" in window ? Notification.permission : "unsupported",
+  );
+  const [visitorAlert, setVisitorAlert] = useState<VisitorNotification | null>(null);
   const period = useMemo(getDefaultPeriod, []);
 
   const loadReport = useCallback(async () => {
@@ -128,7 +134,69 @@ export function MarketingAnalyticsPage() {
     void loadReport();
   }, [loadReport]);
 
+  useEffect(() => {
+    let dismissTimer: number | null = null;
+    const channel = supabase
+      .channel("marketing-visitor-notifications")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "admin_notifications" },
+        (payload) => {
+          const notification = payload.new as Partial<VisitorNotification> & { type?: string };
+          if (notification.type !== "new_visitor" || !notification.id || !notification.title || !notification.message) {
+            return;
+          }
+
+          setVisitorAlert({
+            id: notification.id,
+            title: notification.title,
+            message: notification.message,
+          });
+          if (dismissTimer !== null) window.clearTimeout(dismissTimer);
+          dismissTimer = window.setTimeout(() => setVisitorAlert(null), 8000);
+
+          if ("Notification" in window && Notification.permission === "granted") {
+            try {
+              new Notification(notification.title, {
+                body: notification.message,
+                icon: "/icons/busnet-192.png",
+                tag: notification.id,
+              });
+            } catch (error) {
+              console.error("Marketing visitor notification could not be shown", error);
+            }
+          }
+        },
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Marketing visitor notifications could not connect", status);
+        }
+      });
+
+    return () => {
+      if (dismissTimer !== null) window.clearTimeout(dismissTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const enableVisitorNotifications = async () => {
+    if (!("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return;
+    }
+    try {
+      setNotificationPermission(await Notification.requestPermission());
+    } catch (error) {
+      console.error("Marketing visitor notification permission could not be requested", error);
+      setNotificationPermission("denied");
+    }
+  };
+
   const config = window.BUSNET_MARKETING_CONFIG || {};
+  const firstPartyTrackingConfigured = Boolean(
+    config.privacyPolicyUrl && config.consentVersion && config.supabaseUrl && config.publishableKey,
+  );
   const metrics = report?.metrics;
   const bookingConversion = metrics && metrics.visitors > 0
     ? `${((metrics.attributedBookings / metrics.visitors) * 100).toFixed(1)}%`
@@ -147,6 +215,11 @@ export function MarketingAnalyticsPage() {
         <Metric label="Конверсія з атрибутованих бронювань" value={bookingConversion} />
         <Metric label="Рекламні витрати" value="Немає даних" detail="Джерело витрат не підключено" />
       </div>
+      <p className="marketing-dashboard__note">
+        {firstPartyTrackingConfigured
+          ? "Відвідувачі рахуються лише після згоди на аналітику. Нуль може означати, що за період не було згоджених сесій."
+          : "Збір відвідувань поки вимкнений: потрібно налаштувати сторінку політики, версію згоди та підключення Supabase. Нуль не означає, що сайт ніхто не відвідував."}
+      </p>
       <SourceTable rows={report?.sources ?? []} />
       <p className="marketing-dashboard__note">
         Створене бронювання не означає оплату. Оплати не підтверджуються BUSNET, якщо їх приймає перевізник.
@@ -253,10 +326,37 @@ export function MarketingAnalyticsPage() {
           <h1>Marketing &amp; Analytics Center</h1>
           <p>Показники BUSNET · {formatDate(period.from)} — {formatDate(period.to)}</p>
         </div>
-        <button type="button" className="marketing-dashboard__refresh" onClick={() => void loadReport()} disabled={loading}>
-          <RefreshCw size={16} className={loading ? "is-spinning" : ""} /> Оновити
-        </button>
+        <div className="marketing-dashboard__header-actions">
+          <button
+            type="button"
+            className="marketing-dashboard__notifications"
+            onClick={() => void enableVisitorNotifications()}
+            disabled={notificationPermission !== "default"}
+            title={notificationPermission === "denied"
+              ? "Дозвольте сповіщення BUSNET у налаштуваннях браузера"
+              : undefined}
+          >
+            <Bell size={16} />
+            {notificationPermission === "granted"
+              ? "Сповіщення увімкнено"
+              : notificationPermission === "denied"
+                ? "Сповіщення заблоковані"
+                : notificationPermission === "unsupported"
+                  ? "Сповіщення недоступні"
+                  : "Увімкнути сповіщення"}
+          </button>
+          <button type="button" className="marketing-dashboard__refresh" onClick={() => void loadReport()} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "is-spinning" : ""} /> Оновити
+          </button>
+        </div>
       </header>
+
+      {visitorAlert && (
+        <aside className="marketing-dashboard__visitor-alert" role="status" key={visitorAlert.id}>
+          <Bell size={18} aria-hidden="true" />
+          <span><strong>{visitorAlert.title}</strong><small>{visitorAlert.message}</small></span>
+        </aside>
+      )}
 
       <nav className="marketing-dashboard__tabs" aria-label="Розділи маркетингової аналітики">
         {tabs.map(({ id, label, icon: Icon }) => (

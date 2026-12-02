@@ -125,7 +125,7 @@ export function Header() {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "0.75rem 2.25rem",
+        padding: "calc(0.75rem + env(safe-area-inset-top)) 2.25rem 0.75rem",
         background: "transparent",
         color: tokens.colorText,
       }}

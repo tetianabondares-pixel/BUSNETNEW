@@ -9,4 +9,10 @@ if (!supabaseUrl || !supabaseKey) {
   throw new Error("Supabase environment variables are not configured.");
 }
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    persistSession: true,
+  },
+});

@@ -25,7 +25,7 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
       "20261130170000_blog_core.sql",
       "20261130180000_blog_completion_rpc.sql",
       "20261130182300_blog_publication_revisions.sql",
-      "20261201005855_blog_json_null_revision_guard.sql",
+      "20261201010114_blog_json_null_revision_guard_20261201005855.sql",
       "20261130181900_blog_public_article_projection.sql",
       "20261130182000_blog_publish_translation_validated.sql",
       "20261130181400_blog_remove_translation_rpc.sql",

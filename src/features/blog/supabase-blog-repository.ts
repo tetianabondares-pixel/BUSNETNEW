@@ -6,6 +6,7 @@ import type {
   BlogHistoryPage,
   BlogActionResult,
   BlogLocale,
+  BlogMediaPreviewRequest,
   BlogMedia,
   BlogPost,
   BlogPostCursor,
@@ -25,6 +26,12 @@ function unwrap<T>(data: T | null, error: unknown): T {
   if (error) throw error instanceof Error ? error : new Error(String(error));
   if (data == null) throw new Error("Blog operation returned no data");
   return data;
+}
+
+function isUnsupportedPreviewBatch(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name !== "FunctionsHttpError") return false;
+  const context = (error as Error & { context?: unknown }).context;
+  return context instanceof Response && context.status === 400;
 }
 
 function normalizePost(value: any): BlogPost {
@@ -258,6 +265,49 @@ export class SupabaseBlogRepository implements BlogAdminRepository {
         resolved[id] = url;
       }
     }
+    return resolved;
+  }
+
+  async getMediaPreviewsBatch(requests: BlogMediaPreviewRequest[]): Promise<Record<string, string>> {
+    if (requests.length === 0) return {};
+    const resolved: Record<string, string> = {};
+    for (let offset = 0; offset < requests.length; offset += 50) {
+      const batch = requests.slice(offset, offset + 50);
+      const { data, error } = await supabase.functions.invoke("blog-verify-media", {
+        body: { operation: "preview-batch", items: batch },
+      });
+      if (isUnsupportedPreviewBatch(error)) {
+        console.warn("Deployed blog media function does not support batch previews; falling back to individual requests.");
+        return this.getMediaPreviewsIndividually(requests);
+      }
+      const result = unwrap(data as { previews?: unknown } | null, error);
+      if (typeof result.previews !== "object" || result.previews === null || Array.isArray(result.previews)) {
+        throw new Error("Invalid blog media preview response");
+      }
+      const previews = result.previews as Record<string, unknown>;
+      for (const { mediaIds } of batch) {
+        for (const id of mediaIds) {
+          const url = previews[id];
+          if (typeof url === "string" && url) resolved[id] = url;
+        }
+      }
+    }
+    return resolved;
+  }
+
+  private async getMediaPreviewsIndividually(requests: BlogMediaPreviewRequest[]): Promise<Record<string, string>> {
+    const resolved: Record<string, string> = {};
+    let nextIndex = 0;
+    const loadNext = async () => {
+      while (nextIndex < requests.length) {
+        const request = requests[nextIndex];
+        nextIndex += 1;
+        Object.assign(resolved, await this.getMediaPreviews(request.postId, request.mediaIds));
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(4, requests.length) }, () => loadNext()),
+    );
     return resolved;
   }
 

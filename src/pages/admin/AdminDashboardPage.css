@@ -1,6 +1,7 @@
 .admin-dashboard {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   background: #f4f7fb;
@@ -316,6 +317,21 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
 .admin-dashboard__header h2 {
   margin: 0;
   font-size: 1.65rem;
+}
+
+.admin-dashboard__header--blog {
+  justify-content: center;
+  text-align: center;
+}
+
+.admin-dashboard__header--blog > div {
+  width: 100%;
+}
+
+.admin-dashboard__header--blog p {
+  margin: 0.25rem 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
 }
 
 .admin-dashboard__header button,
@@ -4176,6 +4192,9 @@ html[data-theme="dark"] .busnet-knowledge__section-heading > span {
   box-shadow: 0 8px 26px rgba(8, 125, 255, .16), inset 0 0 18px rgba(255, 255, 255, .2);
   backdrop-filter: blur(12px);
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   cursor: grab;
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
@@ -4236,7 +4255,10 @@ html[data-theme="dark"] .busnet-knowledge__section-heading > span {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-user-drag: none;
 }
 
@@ -5493,7 +5515,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     position: sticky;
     top: 0;
     z-index: 80;
-    padding: 0.75rem 1rem;
+    padding: calc(0.25rem + env(safe-area-inset-top)) 1rem 0.25rem;
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -5554,9 +5576,10 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
 
   .admin-dashboard__mobile-brand-link {
     min-height: 44px;
-    font-size: 0.76rem;
+    font-family: "Geist", Inter, "Segoe UI", sans-serif;
+    font-size: clamp(1rem, 3.8vw, 1.2rem);
     font-weight: 850;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
   }
 
@@ -5605,7 +5628,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     z-index: 100;
     display: flex;
     flex-direction: column;
-    padding: 1.25rem 1rem;
+    padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(1.25rem + env(safe-area-inset-bottom));
     border-right: 1px solid rgba(56, 189, 248, 0.25);
     background: #ffffff;
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.4);
@@ -5626,7 +5649,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
   .admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar {
     width: 290px;
     max-width: 86vw;
-    padding: 1.25rem 1rem;
+    padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(1.25rem + env(safe-area-inset-bottom));
     transform: translateX(-100%);
   }
 
@@ -5715,7 +5738,7 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
 
   /* 4. Workspace & Header */
   .admin-dashboard__workspace {
-    padding: 1rem 0.85rem 5rem;
+    padding: 1rem 0.85rem calc(5rem + env(safe-area-inset-bottom));
   }
 
   .admin-dashboard__header {
@@ -5914,8 +5937,8 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     align-items: center;
     position: fixed;
     bottom: 0;
-    left: 0;
-    right: 0;
+    left: env(safe-area-inset-left);
+    right: env(safe-area-inset-right);
     z-index: 85;
     height: calc(62px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);

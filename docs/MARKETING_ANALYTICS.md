@@ -3,8 +3,12 @@
 ## Current implementation
 
 - Optional browser tracking is disabled until the privacy-policy page and consent-policy version are configured and the visitor opts in. The privacy notice is served by this app at `/privacy`.
+- The consent banner offers accept, reject, and granular settings without blocking access to the site. Closing it is equivalent to rejecting optional tracking; the stored choice is requested again after six months or when its configured notice version changes.
+- The banner links to the localized cookie notice. Cookie settings remain available in the footer so visitors can change or withdraw consent.
 - The privacy and cookie pages are localized drafts at `/privacy`, `/en/privacy`, `/it/privacy`, `/cookies`, `/en/cookies`, and `/it/cookies`; they are not approved legal notices.
 - Analytics sessions and funnel events are stored in `marketing_sessions` and `marketing_events`; passenger contact fields are not included.
+- Visitor totals and alerts cover only anonymous sessions that accepted analytics cookies. BUSNET does not identify a visitor, and no visit is recorded when analytics consent is declined.
+- Admins can enable browser notifications in Marketing Center for new consented sessions. Notifications require the admin page to be open; push delivery while it is closed is not configured.
 - A booking is recorded as `booking_created` only after BUSNET saves the booking and passenger rows. It is not a payment confirmation.
 - BUSNET currently provides booking functionality only; passengers pay the driver when boarding, and BUSNET does not receive or process those payments.
 - Booking status totals come from BUSNET's booking database. Ad spend, Meta Conversions API, and Search Console data are not connected and must be shown as unavailable rather than zero.

@@ -60,6 +60,7 @@ export function createBlogMediaHandler(repository) {
       res.setHeader("Content-Type", media.mime);
       res.setHeader("Content-Length", String(bytes.length));
       res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("Cache-Control", "public, max-age=300, s-maxage=300, must-revalidate");
       if (req.method === "HEAD") return res.status(200).end();
       res.status(200);
       const chunks = function* () {

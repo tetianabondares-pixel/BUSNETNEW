@@ -58,7 +58,7 @@ export function HomePage() {
     <div
       className="home-hero"
       style={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",

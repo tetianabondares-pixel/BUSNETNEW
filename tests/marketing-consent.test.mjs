@@ -122,6 +122,9 @@ test("accepting consent enables only configured tags and sends minimal events", 
   assert.ok(acceptButton);
   acceptButton.click();
 
+  assert.equal(panel.hidden, true);
+  assert.equal(browser.body.children.find((child) =>
+    child.className === "busnet-consent__reopen").hidden, false);
   assert.equal(browser.head.children.length, 2);
   assert.equal(browser.head.children.some((scriptElement) =>
     scriptElement.src.includes("googletagmanager.com/gtm.js")), true);
@@ -177,15 +180,80 @@ test("rejecting optional tracking keeps external tags unloaded", () => {
   assert.equal(savedConsent.advertising, false);
   assert.equal(savedConsent.version, "policy-v1");
   assert.equal(typeof savedConsent.updatedAt, "string");
+  assert.equal(browser.body.children.find((child) =>
+    child.className === "busnet-consent__reopen").hidden, false);
+});
+
+test("the banner close control records refusal and keeps optional tags disabled", () => {
+  const browser = createBrowser();
+  runConsentScript(browser);
+
+  const panel = consentPanel(browser);
+  const closeButton = findElement(panel, (child) => child.className === "busnet-consent__close");
+  assert.equal(closeButton["aria-label"], "Відхилити необов’язкові");
+  closeButton.click();
+
+  const savedConsent = JSON.parse(browser.localStorage.get("busnet_marketing_consent"));
+  assert.equal(savedConsent.analytics, false);
+  assert.equal(savedConsent.advertising, false);
+  assert.equal(panel.hidden, true);
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
+});
+
+test("expired consent is requested again after six months", () => {
+  const browser = createBrowser();
+  const savedAt = new Date();
+  savedAt.setMonth(savedAt.getMonth() - 7);
+  browser.localStorage.set("busnet_marketing_consent", JSON.stringify({
+    version: "policy-v1",
+    analytics: true,
+    advertising: true,
+    updatedAt: savedAt.toISOString(),
+  }));
+  runConsentScript(browser);
+
+  assert.equal(consentPanel(browser).hidden, false);
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
+});
+
+test("unconfigured tracking stays disabled without showing a consent prompt", () => {
+  const browser = createBrowser();
+  delete browser.context.window.BUSNET_MARKETING_CONFIG.consentVersion;
+  runConsentScript(browser);
+
+  assert.equal(consentPanel(browser), undefined);
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
+
+  browser.context.window.busnetMarketing.openSettings();
+  assert.equal(consentPanel(browser).hidden, false);
+});
+
+test("the first-layer cookie information follows the Italian page locale", () => {
+  const browser = createBrowser();
+  browser.context.window.location.pathname = "/it";
+  runConsentScript(browser);
+
+  const panel = consentPanel(browser);
+  const policyLink = findElement(panel, (child) => child.tagName === "a");
+  assert.equal(policyLink.href, "https://www.busnetua.it/it/cookies");
+  assert.equal(policyLink.textContent, "Maggiori informazioni sui cookie");
 });
 
 test("the public marketing API reopens granular consent settings", () => {
   const browser = createBrowser();
   runConsentScript(browser);
+  const panel = consentPanel(browser);
+  findElement(panel, (child) => child.textContent === "Прийняти всі").click();
+  assert.equal(panel.hidden, true);
+
   browser.context.window.busnetMarketing.openSettings();
 
-  const panel = consentPanel(browser);
   assert.equal(panel.hidden, false);
+  const policyLink = findElement(panel, (child) => child.tagName === "a");
+  assert.equal(policyLink.href, "https://www.busnetua.it/cookies");
   assert.equal(findElement(panel, (child) => child.name === "analytics").type, "checkbox");
   assert.equal(findElement(panel, (child) => child.name === "advertising").type, "checkbox");
   assert.equal(findElement(panel, (child) => child.textContent === "Зберегти вибір") !== null, true);

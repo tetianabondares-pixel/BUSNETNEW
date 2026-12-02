@@ -146,6 +146,7 @@ export type BlogTranslationRevision = {
 };
 
 export type BlogPostRevisions = Record<BlogLocale, BlogTranslationRevision | null>;
+export type BlogMediaPreviewRequest = { postId: string; mediaIds: string[] };
 export type BlogActionResult =
   | { kind: "ok" }
   | { kind: "conflict" }
@@ -168,5 +169,6 @@ export interface BlogAdminRepository {
   history(postId: string, before: BlogHistoryCursor | null): Promise<BlogHistoryPage>;
   shareAnalytics(postId: string): Promise<BlogShareAnalyticsRow[]>;
   getMediaPreviews(postId: string, mediaIds: string[]): Promise<Record<string, string>>;
+  getMediaPreviewsBatch(requests: BlogMediaPreviewRequest[]): Promise<Record<string, string>>;
   uploadMedia(postId: string, file: File, onProgress: (progress: number) => void): Promise<BlogMedia>;
 }

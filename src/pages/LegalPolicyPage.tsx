@@ -37,7 +37,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Хто відповідає за дані",
           paragraphs: [
-            "Власник підтвердив, що BUSNET працює під його/її Partita IVA. До публікації потрібно перевірити офіційну назву оператора, публічний контакт для запитів щодо приватності та які саме реквізити мають бути відкритими. Особисті номери документів, підпис, банківські реквізити й приватну адресу не додавати, якщо фахівець не підтвердить, що конкретне поле обов’язкове.",
+            "До публікації потрібно перевірити офіційну назву оператора, публічний контакт для запитів щодо приватності та які саме реквізити мають бути відкритими. Особисті номери документів, підпис, банківські реквізити й приватну адресу не додавати, якщо фахівець не підтвердить, що конкретне поле обов’язкове.",
           ],
         },
         {
@@ -137,7 +137,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Who is responsible",
           paragraphs: [
-            "The owner confirmed that BUSNET operates under their Partita IVA. Before publication, the operator's official business name, public privacy contact, and the exact details that must be disclosed need verification. Do not add personal ID numbers, signatures, bank details, or a private address unless an adviser confirms that a specific field is mandatory.",
+            "Before publication, the operator's official business name, public privacy contact, and the exact details that must be disclosed need verification. Do not add personal ID numbers, signatures, bank details, or a private address unless an adviser confirms that a specific field is mandatory.",
           ],
         },
         {
@@ -237,7 +237,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Chi è responsabile",
           paragraphs: [
-            "Il titolare ha confermato che BUSNET opera con la propria Partita IVA. Prima della pubblicazione occorre verificare la denominazione ufficiale dell'operatore, un contatto privacy pubblico e quali dati devono essere divulgati. Non aggiungere numeri di documenti personali, firme, dati bancari o un indirizzo privato, salvo conferma di un professionista che uno specifico dato sia obbligatorio.",
+            "Prima della pubblicazione occorre verificare la denominazione ufficiale dell'operatore, un contatto privacy pubblico e quali dati devono essere divulgati. Non aggiungere numeri di documenti personali, firme, dati bancari o un indirizzo privato, salvo conferma di un professionista che uno specifico dato sia obbligatorio.",
           ],
         },
         {

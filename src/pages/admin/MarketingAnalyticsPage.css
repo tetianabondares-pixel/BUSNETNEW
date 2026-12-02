@@ -24,6 +24,14 @@
   color: #64748b;
 }
 
+.marketing-dashboard__header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
 .marketing-dashboard__back {
   display: inline-flex;
   align-items: center;
@@ -33,6 +41,7 @@
 }
 
 .marketing-dashboard__refresh,
+.marketing-dashboard__notifications,
 .marketing-dashboard__tabs button {
   display: inline-flex;
   align-items: center;
@@ -51,9 +60,37 @@
   padding: 0 .9rem;
 }
 
+.marketing-dashboard__notifications {
+  min-height: 42px;
+  padding: 0 .75rem;
+}
+
+.marketing-dashboard__notifications:disabled,
 .marketing-dashboard__refresh:disabled {
   opacity: .65;
-  cursor: wait;
+  cursor: default;
+}
+
+.marketing-dashboard__visitor-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  max-width: 1400px;
+  margin: 0 auto 1rem;
+  padding: .8rem 1rem;
+  border: 1px solid #93c5fd;
+  border-radius: .75rem;
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.marketing-dashboard__visitor-alert > span {
+  display: grid;
+  gap: .15rem;
+}
+
+.marketing-dashboard__visitor-alert small {
+  color: #475569;
 }
 
 .marketing-dashboard__tabs {
