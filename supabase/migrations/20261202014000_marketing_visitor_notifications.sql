@@ -57,5 +57,16 @@ create trigger notify_admins_marketing_visitor
   after insert on public.marketing_sessions
   for each row execute function public.notify_admins_marketing_visitor();
 
-alter publication supabase_realtime
-  add table public.admin_notifications;
+do $$
+begin
+  if not exists (
+    select 1
+      from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public'
+       and tablename = 'admin_notifications'
+  ) then
+    execute 'alter publication supabase_realtime add table public.admin_notifications';
+  end if;
+end;
+$$;
