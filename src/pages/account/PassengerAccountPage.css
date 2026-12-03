@@ -16,7 +16,7 @@ html[data-theme="dark"] .passenger-account {
 
 .passenger-account__container {
   width: 100%;
-  max-width: 960px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -60,22 +60,36 @@ html[data-theme="dark"] .passenger-account {
   cursor: pointer;
 }
 
+.passenger-account__layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
 .passenger-account__tabs {
+  position: sticky;
+  top: 1rem;
   display: flex;
-  gap: 0.5rem;
-  padding: 0.35rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
   border: 1px solid var(--account-border, #e1e9f3);
-  border-radius: 13px;
+  border-radius: 16px;
   background: var(--account-surface, #f8fafc);
 }
 
 .passenger-account__tabs button {
-  flex: 1;
-  min-height: 42px;
-  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border-radius: 10px;
   color: #64748b;
   font: inherit;
   font-weight: 650;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -91,7 +105,216 @@ html[data-theme="dark"] .passenger-account__tabs button.is-active {
 }
 
 .passenger-account__panel {
-  margin-top: 1.25rem;
+  margin-top: 0;
+}
+
+.passenger-account__stack,
+.passenger-account__content > .passenger-account__panel:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+}
+
+.passenger-account__next {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #087dff;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(8, 125, 255, 0.1), transparent 70%);
+}
+
+.passenger-account__next h2 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1.4rem;
+}
+
+.passenger-account__next h2 span {
+  color: #087dff;
+}
+
+.passenger-account__next .passenger-account__booking {
+  margin: 1rem 0 0;
+}
+
+.passenger-account__countdown {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.passenger-account__countdown div {
+  display: grid;
+  min-width: 4.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--account-border, #e1e9f3);
+  border-radius: 12px;
+  background: var(--account-card, #fff);
+  text-align: center;
+}
+
+.passenger-account__countdown strong {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.passenger-account__countdown span {
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.passenger-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+}
+
+.passenger-account__actions .passenger-account__text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.passenger-account__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.passenger-account__filters button {
+  min-height: 38px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--account-border, #d9e2ef);
+  border-radius: 999px;
+  color: inherit;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.passenger-account__filters button.is-active {
+  border-color: #087dff;
+  background: #087dff;
+  color: #fff;
+}
+
+.passenger-account__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.passenger-account__row-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.passenger-account__icon-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--account-border, #d9e2ef);
+  border-radius: 9px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.passenger-account__add {
+  justify-self: start;
+}
+
+.passenger-account__checkbox {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 0.6rem !important;
+  font-weight: 500 !important;
+}
+
+.passenger-account__checkbox input {
+  width: auto !important;
+  min-height: 0 !important;
+  margin-top: 0.2rem;
+}
+
+.passenger-account__section-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.passenger-account__subsection {
+  margin-top: 1rem;
+}
+
+.passenger-account__danger {
+  border-color: rgba(180, 35, 24, 0.35);
+}
+
+.passenger-account__profile-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--account-border, #d9e2ef);
+  border-radius: 9px;
+  background: var(--account-card, #fff);
+  color: inherit;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.passenger-account__profile-form textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--account-border, #d9e2ef);
+  border-radius: 9px;
+  background: var(--account-card, #fff);
+  color: inherit;
+  font: inherit;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.passenger-account__empty--hero {
+  padding: 2.5rem 1rem;
+  border-style: solid;
+  background: linear-gradient(160deg, rgba(8, 125, 255, 0.1), transparent 65%);
+}
+
+.passenger-account__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+  text-decoration: none;
+}
+
+.passenger-account__perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.2rem;
+  margin: 1.2rem 0 0;
+  padding: 0;
+  color: #64748b;
+  font-size: 0.85rem;
+  list-style: none;
+}
+
+@media (max-width: 760px) {
+  .passenger-account__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .passenger-account__tabs {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .passenger-account__tabs button {
+    flex: 0 0 auto;
+    padding: 0 0.7rem;
+  }
 }
 
 .passenger-account__booking-groups {
@@ -276,12 +499,46 @@ html[data-theme="dark"] .passenger-account__profile-form {
 }
 
 html[data-theme="dark"] .passenger-account__profile-form input,
+html[data-theme="dark"] .passenger-account__profile-form select,
+html[data-theme="dark"] .passenger-account__profile-form textarea,
 html[data-theme="dark"] .passenger-account__language-trigger,
 html[data-theme="dark"] .passenger-account__modal textarea {
   background: #071426;
+  color: #e6eefb;
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .passenger-account__next {
+  background: linear-gradient(135deg, rgba(8, 125, 255, 0.18), rgba(7, 20, 38, 0.4) 70%);
+}
+
+html[data-theme="dark"] .passenger-account__countdown div,
+html[data-theme="dark"] .passenger-account__filters button,
+html[data-theme="dark"] .passenger-account__icon-button {
+  border-color: #1d3452;
+  background: #0b1c31;
+  color: #e6eefb;
+}
+
+html[data-theme="dark"] .passenger-account__filters button.is-active {
+  border-color: #087dff;
+  background: #087dff;
+  color: #fff;
+}
+
+html[data-theme="dark"] .passenger-account__countdown span,
+html[data-theme="dark"] .passenger-account__perks {
+  color: #9fb3cc;
+}
+
+.passenger-account__stack > .passenger-account__booking,
+.passenger-account__booking-groups .passenger-account__booking:last-child {
+  margin-bottom: 0;
 }
 
 .passenger-account__profile-form input:focus-visible,
+.passenger-account__profile-form select:focus-visible,
+.passenger-account__profile-form textarea:focus-visible,
 .passenger-account__language-trigger:focus-visible,
 .passenger-account__modal textarea:focus-visible {
   outline: 2px solid #087dff;

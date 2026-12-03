@@ -134,9 +134,8 @@
       "hours": "Available around the clock"
     },
     "legal": {
-      "offer": "Public offer",
+      "terms": "Booking terms",
       "privacy": "Privacy policy",
-      "refunds": "Refund policy",
       "cookiePolicy": "Cookie policy",
       "cookies": "Cookie settings"
     },
@@ -597,6 +596,8 @@
     "removePassenger": "Remove passenger {{number}}",
     "removePassengerLabel": "Remove",
     "passengerLimit": "Up to 9 passengers per booking.",
+    "savedPassenger": "Saved passenger",
+    "savedPassengerPlaceholder": "Choose a saved passenger",
     "checkingAccount": "Checking your account…",
     "signInToBook": "Sign in or register first so the request is saved in your bookings.",
     "signInAction": "Sign in or register",
@@ -714,6 +715,87 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "signOutError": "Could not sign out. Please try again.",
+    "bookings": {
+      "title": "My bookings",
+      "created": "Created",
+      "filters": "Filter bookings",
+      "empty": "No bookings match this filter.",
+      "filter": {
+        "all": "All",
+        "pending": "Awaiting confirmation",
+        "confirmed": "Confirmed",
+        "upcoming": "Upcoming",
+        "completed": "Completed",
+        "cancelled": "Cancelled"
+      }
+    },
+    "passengers": {
+      "title": "Passengers",
+      "intro": "Save travellers you book for often so you do not have to enter their details every time.",
+      "emptyTitle": "No saved passengers",
+      "emptyDescription": "Add a traveller to pick them quickly when booking.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "birthDate": "Date of birth",
+      "consent": "I agree that BUSNET stores these details to speed up my future bookings. I can edit or delete them at any time.",
+      "noDocuments": "We do not store passport or ID numbers.",
+      "add": "Add passenger",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit passenger",
+      "delete": "Delete passenger",
+      "confirmDelete": "Delete {{name}}?",
+      "loadError": "Could not load saved passengers.",
+      "saveError": "Could not save the passenger. Check the details and try again.",
+      "deleteError": "Could not delete the passenger."
+    },
+    "support": {
+      "title": "Support",
+      "intro": "Ask about a booking, report a problem or request help. Linking a request to a booking number helps us answer faster.",
+      "contact": "Contact support",
+      "topic": "Topic",
+      "booking": "Booking",
+      "noBooking": "Not related to a booking",
+      "message": "Your message",
+      "submit": "Send request",
+      "sent": "Request sent. We will reply as soon as possible.",
+      "error": "Could not send the request. Please try again.",
+      "history": "Your requests",
+      "topics": {
+        "question": "Question about a booking",
+        "error": "Report a problem",
+        "trip_info": "Trip information",
+        "cancellation": "Help with cancellation",
+        "other": "Other"
+      },
+      "status": {
+        "new": "Received",
+        "in_progress": "In progress",
+        "resolved": "Resolved"
+      }
+    },
+    "security": {
+      "passwordTitle": "Password",
+      "newPassword": "New password",
+      "confirmPassword": "Repeat new password",
+      "changePassword": "Change password",
+      "passwordSaved": "Password updated.",
+      "passwordError": "Could not change the password. Try a stronger password or sign in again.",
+      "mismatch": "Passwords do not match.",
+      "deleteTitle": "Delete account",
+      "deleteDescription": "Send a request to delete your account and personal data. A BUSNET administrator will process it; your account stays active until then.",
+      "deleteRequest": "Request account deletion",
+      "deleteRequested": "Your deletion request has been received and is being reviewed.",
+      "deleteConfirm": "Request deletion of your account and personal data?",
+      "deleteError": "Could not send the request. Please try again."
+    },
+    "confirmation": {
+      "title": "Booking summary",
+      "open": "Print summary",
+      "print": "Print",
+      "note": "This summary is not a ticket. It shows your BUSNET booking details and status.",
+      "popupBlocked": "The browser blocked the print window. Allow pop-ups and try again."
+    },
     "trips": {
       "title": "My trips",
       "upcoming": "Upcoming trips",
@@ -727,6 +809,17 @@
       "arrival": "Arrival",
       "total": "Total",
       "notAvailable": "Not provided",
+      "route": "Route",
+      "passengers": "Passengers",
+      "statusLabel": "Status",
+      "payAtBoarding": "BUSNET does not take payment for the journey. You pay the carrier at boarding.",
+      "nextTrip": "Your next trip",
+      "timeLeft": "Time until departure",
+      "units": { "days": "days", "hours": "hours", "minutes": "min" },
+      "findTrip": "Find a trip",
+      "perkNoPrepay": "Book without prepayment",
+      "perkNoFee": "No booking fee",
+      "perkPayAtBoarding": "Pay at boarding",
       "pendingNote": "Your request is waiting for a BUSNET administrator. Booking details are not sent to AL-TRANS; this is not a confirmed booking or ticket.",
       "status": {
         "pending": "Awaiting confirmation",

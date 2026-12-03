@@ -8,10 +8,35 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
-import { Check, ChevronDown, LogOut, X } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Check,
+  ChevronDown,
+  LifeBuoy,
+  LogOut,
+  Printer,
+  Search,
+  Ticket,
+  User,
+  Users,
+  X,
+  Plane,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme";
+import {
+  bookingFilters,
+  countdownParts,
+  effectiveStatus,
+  isPast,
+  matchesFilter,
+  pickNextTrip,
+  type BookingFilter,
+} from "./accountLogic";
+import { printBookingConfirmation } from "./printConfirmation";
+import { PassengersSection } from "./PassengersSection";
+import { SecuritySection } from "./SecuritySection";
+import { SupportSection } from "./SupportSection";
 import "./PassengerAccountPage.css";
 
 type Booking = {
@@ -58,7 +83,18 @@ type AccountBooking = Booking & {
   fromName: string;
   toName: string;
   cancellationRequest: CancellationRequest | null;
+  passengerNames: string[];
 };
+
+type AccountTab = "trips" | "bookings" | "passengers" | "profile" | "support";
+
+const accountTabs: Array<{ id: AccountTab; icon: typeof Plane; labelKey: string }> = [
+  { id: "trips", icon: Plane, labelKey: "account.trips.title" },
+  { id: "bookings", icon: Ticket, labelKey: "account.bookings.title" },
+  { id: "passengers", icon: Users, labelKey: "account.passengers.title" },
+  { id: "profile", icon: User, labelKey: "account.profile.title" },
+  { id: "support", icon: LifeBuoy, labelKey: "account.support.title" },
+];
 
 type ProfileForm = {
   fullName: string;
@@ -94,7 +130,9 @@ export function PassengerAccountPage() {
   const navigate = useNavigate();
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const [now, setNow] = useState(() => Date.now());
-  const [activeTab, setActiveTab] = useState<"trips" | "profile">("trips");
+  const [activeTab, setActiveTab] = useState<AccountTab>("trips");
+  const [bookingFilter, setBookingFilter] = useState<BookingFilter>("all");
+  const [supportBookingId, setSupportBookingId] = useState("");
   const [bookings, setBookings] = useState<AccountBooking[]>([]);
   const [profile, setProfile] = useState<ProfileForm>(emptyProfile);
   const [loading, setLoading] = useState(true);
@@ -235,6 +273,19 @@ export function PassengerAccountPage() {
         .in("status", ["new", "in_progress"]);
       if (cancellationsError) throw cancellationsError;
 
+      const { data: passengerRows, error: passengersError } = await supabase
+        .from("booking_passengers")
+        .select("booking_id,full_name")
+        .in("booking_id", bookingIds);
+      if (passengersError) throw passengersError;
+      const passengerNamesByBooking = new Map<string, string[]>();
+      for (const row of (passengerRows ?? []) as Array<{ booking_id: string; full_name: string }>) {
+        passengerNamesByBooking.set(row.booking_id, [
+          ...(passengerNamesByBooking.get(row.booking_id) ?? []),
+          row.full_name,
+        ]);
+      }
+
       const nameOf = (id: string) => {
         const item = locationList.find((location) => location.id === id);
         if (!item) return "";
@@ -263,6 +314,7 @@ export function PassengerAccountPage() {
           fromName: route ? nameOf(route.from_location_id) : "",
           toName: route ? nameOf(route.to_location_id) : "",
           cancellationRequest: cancellationByBooking.get(booking.id) ?? null,
+          passengerNames: passengerNamesByBooking.get(booking.id) ?? [],
         };
       }));
     } catch {
@@ -307,14 +359,26 @@ export function PassengerAccountPage() {
     const upcoming: AccountBooking[] = [];
     const past: AccountBooking[] = [];
     for (const booking of bookings) {
-      if (booking.departureAt && new Date(booking.departureAt).getTime() < now) {
-        past.push(booking);
-      } else {
-        upcoming.push(booking);
-      }
+      if (matchesFilter(booking, "upcoming", now)) upcoming.push(booking);
+      else past.push(booking);
     }
     return { upcomingBookings: upcoming, pastBookings: past };
   }, [bookings, now]);
+
+  const nextTrip = useMemo(() => pickNextTrip(bookings, now), [bookings, now]);
+  const filteredBookings = useMemo(
+    () => bookings.filter((booking) => matchesFilter(booking, bookingFilter, now)),
+    [bookings, bookingFilter, now],
+  );
+  const supportOptions = useMemo(
+    () => bookings.map((booking) => ({ id: booking.id, bookingNumber: booking.booking_number })),
+    [bookings],
+  );
+
+  const openSupport = (bookingId: string) => {
+    setSupportBookingId(bookingId);
+    setActiveTab("support");
+  };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -429,14 +493,46 @@ export function PassengerAccountPage() {
     return t(`account.trips.status.${key}`);
   };
 
-  const renderBooking = (booking: AccountBooking) => {
-    const expiredPending = booking.status === "pending" &&
-      booking.expires_at != null &&
-      new Date(booking.expires_at).getTime() <= now;
-    const displayStatus = expiredPending ? "expired" : booking.status;
+  const printConfirmation = (booking: AccountBooking) => {
+    const status = effectiveStatus(booking, now);
+    const opened = printBookingConfirmation(
+      {
+        bookingNumber: booking.booking_number,
+        route: `${booking.fromName || "—"} → ${booking.toName || "—"}`,
+        departure: dateTime(booking.departureAt),
+        arrival: booking.arrivalAt ? dateTime(booking.arrivalAt) : null,
+        passengerNames: booking.passengerNames,
+        total: `${Number(booking.total_amount).toLocaleString(locale)} ${booking.currency}`,
+        status: statusLabel(status),
+        created: dateTime(booking.created_at),
+      },
+      {
+        title: t("account.confirmation.title"),
+        bookingNumber: t("account.trips.bookingNumber"),
+        route: t("account.trips.route"),
+        departure: t("account.trips.departure"),
+        arrival: t("account.trips.arrival"),
+        passengers: t("account.trips.passengers"),
+        total: t("account.trips.total"),
+        status: t("account.trips.statusLabel"),
+        created: t("account.bookings.created"),
+        payment: t("account.trips.payAtBoarding"),
+        note: t("account.confirmation.note"),
+        print: t("account.confirmation.print"),
+      },
+      locale,
+    );
+    if (!opened) setActionError(t("account.confirmation.popupBlocked"));
+  };
+
+  const renderBooking = (booking: AccountBooking, options: { detailed?: boolean } = {}) => {
+    const displayStatus = effectiveStatus(booking, now);
+    const expiredPending = displayStatus === "expired" && booking.status === "pending";
     const canRequestCancellation = (booking.status === "confirmed" ||
       (booking.status === "pending" && !expiredPending)) &&
-      !booking.cancellationRequest;
+      !booking.cancellationRequest &&
+      !isPast(booking, now);
+    const showActions = displayStatus === "pending" || displayStatus === "confirmed";
     return (
       <article className="passenger-account__booking" key={booking.id}>
         <div className="passenger-account__booking-top">
@@ -464,12 +560,30 @@ export function PassengerAccountPage() {
               <dd>{dateTime(booking.arrivalAt)}</dd>
             </div>
           )}
+          {booking.passengerNames.length > 0 && (
+            <div>
+              <dt>{t("account.trips.passengers")}</dt>
+              <dd>{booking.passengerNames.length}</dd>
+            </div>
+          )}
           <div>
             <dt>{t("account.trips.total")}</dt>
             <dd>{Number(booking.total_amount).toLocaleString(locale)} {booking.currency}</dd>
           </div>
+          {options.detailed && (
+            <div>
+              <dt>{t("account.bookings.created")}</dt>
+              <dd>{dateTime(booking.created_at)}</dd>
+            </div>
+          )}
         </dl>
 
+        {options.detailed && booking.passengerNames.length > 0 && (
+          <p className="passenger-account__muted">{booking.passengerNames.join(", ")}</p>
+        )}
+        {options.detailed && showActions && (
+          <p className="passenger-account__muted">{t("account.trips.payAtBoarding")}</p>
+        )}
         {booking.status === "pending" && !expiredPending && (
           <p className="passenger-account__pending-note">{t("account.trips.pendingNote")}</p>
         )}
@@ -478,19 +592,59 @@ export function PassengerAccountPage() {
             {t(`account.cancellation.status.${booking.cancellationRequest.status}`)}
           </p>
         )}
-        {canRequestCancellation && (
-          <button
-            className="passenger-account__text-button"
-            onClick={() => {
-              setCancellationBooking(booking);
-              setCancellationError("");
-            }}
-            type="button"
-          >
-            {t("account.cancellation.open")}
+        <div className="passenger-account__actions">
+          {showActions && (
+            <button className="passenger-account__text-button" onClick={() => printConfirmation(booking)} type="button">
+              <Printer aria-hidden="true" size={15} />
+              {t("account.confirmation.open")}
+            </button>
+          )}
+          <button className="passenger-account__text-button" onClick={() => openSupport(booking.id)} type="button">
+            <LifeBuoy aria-hidden="true" size={15} />
+            {t("account.support.contact")}
           </button>
-        )}
+          {canRequestCancellation && (
+            <button
+              className="passenger-account__text-button"
+              onClick={() => {
+                setCancellationBooking(booking);
+                setCancellationError("");
+              }}
+              type="button"
+            >
+              {t("account.cancellation.open")}
+            </button>
+          )}
+        </div>
       </article>
+    );
+  };
+
+  const renderNextTrip = (booking: AccountBooking) => {
+    const parts = booking.departureAt ? countdownParts(booking.departureAt, now) : null;
+    return (
+      <section className="passenger-account__next" aria-labelledby="next-trip-title">
+        <p className="passenger-account__eyebrow" id="next-trip-title">{t("account.trips.nextTrip")}</p>
+        <h2>
+          {booking.fromName || "—"} <span aria-hidden="true">→</span> {booking.toName || "—"}
+        </h2>
+        <p className="passenger-account__muted">{dateTime(booking.departureAt)}</p>
+        {parts && (
+          <div className="passenger-account__countdown" role="timer" aria-label={t("account.trips.timeLeft")}>
+            {([
+              [parts.days, "days"],
+              [parts.hours, "hours"],
+              [parts.minutes, "minutes"],
+            ] as const).map(([value, unit]) => (
+              <div key={unit}>
+                <strong>{value}</strong>
+                <span>{t(`account.trips.units.${unit}`)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {renderBooking(booking)}
+      </section>
     );
   };
 
@@ -514,31 +668,41 @@ export function PassengerAccountPage() {
         </header>
         {actionError && <p className="passenger-account__form-error" role="alert">{actionError}</p>}
 
-        <div className="passenger-account__tabs" role="tablist" aria-label={t("account.tabsLabel")}>
-          <button
-            aria-controls="account-panel-trips"
-            aria-selected={activeTab === "trips"}
-            className={activeTab === "trips" ? "is-active" : ""}
-            id="account-tab-trips"
-            onClick={() => setActiveTab("trips")}
-            role="tab"
-            type="button"
-          >
-            {t("account.trips.title")}
-          </button>
-          <button
-            aria-controls="account-panel-profile"
-            aria-selected={activeTab === "profile"}
-            className={activeTab === "profile" ? "is-active" : ""}
-            id="account-tab-profile"
-            onClick={() => setActiveTab("profile")}
-            role="tab"
-            type="button"
-          >
-            {t("account.profile.title")}
-          </button>
-        </div>
+        <div className="passenger-account__layout">
+        <nav className="passenger-account__tabs" role="tablist" aria-label={t("account.tabsLabel")}>
+          {accountTabs.map(({ id, icon: Icon, labelKey }) => (
+            <button
+              aria-controls={`account-panel-${id}`}
+              aria-selected={activeTab === id}
+              className={activeTab === id ? "is-active" : ""}
+              id={`account-tab-${id}`}
+              key={id}
+              onClick={() => setActiveTab(id)}
+              onKeyDown={(event) => {
+                const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const index = accountTabs.findIndex((tab) => tab.id === id);
+                const last = accountTabs.length - 1;
+                const next =
+                  event.key === "Home" ? 0
+                  : event.key === "End" ? last
+                  : event.key === "ArrowRight" || event.key === "ArrowDown" ? (index + 1) % accountTabs.length
+                  : (index - 1 + accountTabs.length) % accountTabs.length;
+                setActiveTab(accountTabs[next].id);
+                document.getElementById(`account-tab-${accountTabs[next].id}`)?.focus();
+              }}
+              role="tab"
+              tabIndex={activeTab === id ? 0 : -1}
+              type="button"
+            >
+              <Icon aria-hidden="true" size={17} />
+              <span>{t(labelKey)}</span>
+            </button>
+          ))}
+        </nav>
 
+        <div className="passenger-account__content">
         <div
           aria-labelledby="account-tab-trips"
           className="passenger-account__panel"
@@ -557,27 +721,83 @@ export function PassengerAccountPage() {
               </div>
             )}
             {!loading && !loadError && bookings.length === 0 && (
-              <div className="passenger-account__empty">
+              <div className="passenger-account__empty passenger-account__empty--hero">
                 <h2>{t("account.trips.emptyTitle")}</h2>
                 <p>{t("account.trips.emptyDescription")}</p>
+                <Link className="passenger-account__primary-button passenger-account__cta" to="/">
+                  <Search aria-hidden="true" size={17} />
+                  {t("account.trips.findTrip")}
+                </Link>
+                <ul className="passenger-account__perks">
+                  <li>{t("account.trips.perkNoPrepay")}</li>
+                  <li>{t("account.trips.perkNoFee")}</li>
+                  <li>{t("account.trips.perkPayAtBoarding")}</li>
+                </ul>
               </div>
             )}
             {!loading && !loadError && bookings.length > 0 && (
               <div className="passenger-account__booking-groups">
+                {nextTrip && renderNextTrip(nextTrip)}
                 <section aria-labelledby="upcoming-trips-title">
                   <h2 id="upcoming-trips-title">{t("account.trips.upcoming")}</h2>
-                  {upcomingBookings.length
-                    ? upcomingBookings.map(renderBooking)
+                  {upcomingBookings.filter((booking) => booking !== nextTrip).length
+                    ? upcomingBookings.filter((booking) => booking !== nextTrip).map((booking) => renderBooking(booking))
                     : <p className="passenger-account__muted">{t("account.trips.noUpcoming")}</p>}
                 </section>
                 <section aria-labelledby="past-trips-title">
                   <h2 id="past-trips-title">{t("account.trips.past")}</h2>
                   {pastBookings.length
-                    ? pastBookings.map(renderBooking)
+                    ? pastBookings.map((booking) => renderBooking(booking))
                     : <p className="passenger-account__muted">{t("account.trips.noPast")}</p>}
                 </section>
               </div>
             )}
+        </div>
+        <div
+          aria-labelledby="account-tab-bookings"
+          className="passenger-account__panel"
+          hidden={activeTab !== "bookings"}
+          id="account-panel-bookings"
+          role="tabpanel"
+          tabIndex={0}
+        >
+          <div className="passenger-account__filters" role="group" aria-label={t("account.bookings.filters")}>
+            {bookingFilters.map((filter) => (
+              <button
+                aria-pressed={bookingFilter === filter}
+                className={bookingFilter === filter ? "is-active" : ""}
+                key={filter}
+                onClick={() => setBookingFilter(filter)}
+                type="button"
+              >
+                {t(`account.bookings.filter.${filter}`)}
+              </button>
+            ))}
+          </div>
+          {!loading && filteredBookings.length === 0 && (
+            <p className="passenger-account__muted">{t("account.bookings.empty")}</p>
+          )}
+          {filteredBookings.map((booking) => renderBooking(booking, { detailed: true }))}
+        </div>
+        <div
+          aria-labelledby="account-tab-passengers"
+          className="passenger-account__panel"
+          hidden={activeTab !== "passengers"}
+          id="account-panel-passengers"
+          role="tabpanel"
+          tabIndex={0}
+        >
+          <PassengersSection />
+        </div>
+        <div
+          aria-labelledby="account-tab-support"
+          className="passenger-account__panel"
+          hidden={activeTab !== "support"}
+          id="account-panel-support"
+          role="tabpanel"
+          tabIndex={0}
+        >
+          <SupportSection bookings={supportOptions} initialBookingId={supportBookingId} />
         </div>
         <div
           aria-labelledby="account-tab-profile"
@@ -682,6 +902,9 @@ export function PassengerAccountPage() {
                 {t(savingProfile ? "account.profile.saving" : "account.profile.save")}
               </button>
             </form>
+            <SecuritySection />
+        </div>
+        </div>
         </div>
       </div>
 

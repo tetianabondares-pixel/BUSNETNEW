@@ -131,9 +131,8 @@
       "hours": "Disponibile tutto il giorno"
     },
     "legal": {
-      "offer": "Offerta pubblica",
+      "terms": "Condizioni di prenotazione",
       "privacy": "Privacy",
-      "refunds": "Condizioni di rimborso",
       "cookiePolicy": "Informativa sui cookie",
       "cookies": "Impostazioni dei cookie"
     },
@@ -594,6 +593,8 @@
     "removePassenger": "Rimuovi il passeggero {{number}}",
     "removePassengerLabel": "Rimuovi",
     "passengerLimit": "Massimo 9 passeggeri per prenotazione.",
+    "savedPassenger": "Passeggero salvato",
+    "savedPassengerPlaceholder": "Scegli un passeggero salvato",
     "checkingAccount": "Verifica dell’accesso…",
     "signInToBook": "Accedi o registrati prima, così la richiesta verrà salvata nelle tue prenotazioni.",
     "signInAction": "Accedi o registrati",
@@ -711,6 +712,87 @@
     "signOut": "Esci",
     "signingOut": "Uscita in corso…",
     "signOutError": "Impossibile uscire. Riprova.",
+    "bookings": {
+      "title": "Le mie prenotazioni",
+      "created": "Creata il",
+      "filters": "Filtra prenotazioni",
+      "empty": "Nessuna prenotazione per questo filtro.",
+      "filter": {
+        "all": "Tutte",
+        "pending": "In attesa di conferma",
+        "confirmed": "Confermate",
+        "upcoming": "Future",
+        "completed": "Completate",
+        "cancelled": "Annullate"
+      }
+    },
+    "passengers": {
+      "title": "Passeggeri",
+      "intro": "Salva i passeggeri con cui viaggi spesso per non inserire ogni volta i loro dati.",
+      "emptyTitle": "Nessun passeggero salvato",
+      "emptyDescription": "Aggiungi un passeggero per sceglierlo rapidamente durante la prenotazione.",
+      "firstName": "Nome",
+      "lastName": "Cognome",
+      "birthDate": "Data di nascita",
+      "consent": "Acconsento che BUSNET conservi questi dati per velocizzare le prenotazioni future. Posso modificarli o eliminarli in qualsiasi momento.",
+      "noDocuments": "Non conserviamo numeri di passaporto o documenti.",
+      "add": "Aggiungi passeggero",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "edit": "Modifica passeggero",
+      "delete": "Elimina passeggero",
+      "confirmDelete": "Eliminare {{name}}?",
+      "loadError": "Impossibile caricare i passeggeri salvati.",
+      "saveError": "Impossibile salvare il passeggero. Controlla i dati e riprova.",
+      "deleteError": "Impossibile eliminare il passeggero."
+    },
+    "support": {
+      "title": "Assistenza",
+      "intro": "Chiedi informazioni su una prenotazione, segnala un problema o richiedi aiuto. Il numero di prenotazione ci aiuta a rispondere più in fretta.",
+      "contact": "Contatta l'assistenza",
+      "topic": "Argomento",
+      "booking": "Prenotazione",
+      "noBooking": "Non legata a una prenotazione",
+      "message": "Il tuo messaggio",
+      "submit": "Invia richiesta",
+      "sent": "Richiesta inviata. Risponderemo il prima possibile.",
+      "error": "Impossibile inviare la richiesta. Riprova.",
+      "history": "Le tue richieste",
+      "topics": {
+        "question": "Domanda su una prenotazione",
+        "error": "Segnala un problema",
+        "trip_info": "Informazioni sul viaggio",
+        "cancellation": "Aiuto con l'annullamento",
+        "other": "Altro"
+      },
+      "status": {
+        "new": "Ricevuta",
+        "in_progress": "In lavorazione",
+        "resolved": "Risolta"
+      }
+    },
+    "security": {
+      "passwordTitle": "Password",
+      "newPassword": "Nuova password",
+      "confirmPassword": "Ripeti la nuova password",
+      "changePassword": "Cambia password",
+      "passwordSaved": "Password aggiornata.",
+      "passwordError": "Impossibile cambiare la password. Prova una password più sicura o accedi di nuovo.",
+      "mismatch": "Le password non coincidono.",
+      "deleteTitle": "Elimina account",
+      "deleteDescription": "Invia una richiesta di eliminazione dell'account e dei dati personali. Un amministratore BUSNET la gestirà; fino ad allora l'account resta attivo.",
+      "deleteRequest": "Richiedi l'eliminazione dell'account",
+      "deleteRequested": "La richiesta di eliminazione è stata ricevuta ed è in esame.",
+      "deleteConfirm": "Richiedere l'eliminazione dell'account e dei dati personali?",
+      "deleteError": "Impossibile inviare la richiesta. Riprova."
+    },
+    "confirmation": {
+      "title": "Riepilogo prenotazione",
+      "open": "Stampa riepilogo",
+      "print": "Stampa",
+      "note": "Questo riepilogo non è un biglietto. Mostra i dati e lo stato della tua prenotazione BUSNET.",
+      "popupBlocked": "Il browser ha bloccato la finestra di stampa. Consenti i popup e riprova."
+    },
     "trips": {
       "title": "I miei viaggi",
       "upcoming": "Viaggi futuri",
@@ -724,6 +806,17 @@
       "arrival": "Arrivo",
       "total": "Totale",
       "notAvailable": "Non indicato",
+      "route": "Percorso",
+      "passengers": "Passeggeri",
+      "statusLabel": "Stato",
+      "payAtBoarding": "BUSNET non incassa il pagamento del viaggio. Paghi al vettore all'imbarco.",
+      "nextTrip": "Il tuo prossimo viaggio",
+      "timeLeft": "Tempo alla partenza",
+      "units": { "days": "giorni", "hours": "ore", "minutes": "min" },
+      "findTrip": "Trova un viaggio",
+      "perkNoPrepay": "Prenota senza anticipo",
+      "perkNoFee": "Nessuna commissione di prenotazione",
+      "perkPayAtBoarding": "Paghi all'imbarco",
       "pendingNote": "La richiesta è in attesa di un amministratore BUSNET. I dati della prenotazione non vengono inviati ad AL-TRANS; non è una prenotazione confermata né un biglietto.",
       "status": {
         "pending": "In attesa di conferma",

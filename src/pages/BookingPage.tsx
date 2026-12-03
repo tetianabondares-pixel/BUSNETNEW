@@ -163,6 +163,7 @@ export function BookingPage() {
   const [selectedTrip, setSelectedTrip] = useState<ProviderTrip | null>(null);
   const [bookingTripDetailsExpanded, setBookingTripDetailsExpanded] = useState(false);
   const [passengers, setPassengers] = useState<Passenger[]>([emptyPassenger()]);
+  const [savedPassengers, setSavedPassengers] = useState<Array<{ id: string; first_name: string; last_name: string }>>([]);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const passengerEditedRef = useRef(false);
@@ -323,6 +324,22 @@ export function BookingPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [tripRequestSubmitted]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedPassengers([]);
+      return;
+    }
+    let cancelled = false;
+    void supabase
+      .from("saved_passengers")
+      .select("id,first_name,last_name")
+      .order("created_at", { ascending: true })
+      .then(({ data }) => {
+        if (!cancelled) setSavedPassengers(data ?? []);
+      });
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     let cancelled = false;
@@ -533,6 +550,17 @@ export function BookingPage() {
     passengerEditedRef.current = true;
     setPassengers((current) => current.map((passenger, passengerIndex) =>
       passengerIndex === index ? { ...passenger, [field]: value } : passenger
+    ));
+  };
+
+  const applySavedPassenger = (index: number, savedId: string) => {
+    const saved = savedPassengers.find((item) => item.id === savedId);
+    if (!saved) return;
+    passengerEditedRef.current = true;
+    setPassengers((current) => current.map((passenger, passengerIndex) =>
+      passengerIndex === index
+        ? { ...passenger, firstName: saved.first_name, lastName: saved.last_name }
+        : passenger
     ));
   };
 
@@ -1192,6 +1220,23 @@ export function BookingPage() {
                             </button>
                           )}
                         </legend>
+                        {savedPassengers.length > 0 && (
+                          <label className="booking-page__field">
+                            {t("booking.savedPassenger")}
+                            <select
+                              className="booking-page__input"
+                              onChange={(event) => applySavedPassenger(index, event.target.value)}
+                              value=""
+                            >
+                              <option value="">{t("booking.savedPassengerPlaceholder")}</option>
+                              {savedPassengers.map((saved) => (
+                                <option key={saved.id} value={saved.id}>
+                                  {saved.first_name} {saved.last_name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                         {([
                           ["firstName", "firstName"],
                           ["lastName", "lastName"],
