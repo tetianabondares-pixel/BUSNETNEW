@@ -125,8 +125,9 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
 
 .admin-dashboard__sidebar nav {
   display: grid;
-  gap: 0.35rem;
-  margin-top: 2rem;
+  align-content: start;
+  gap: 0.9rem;
+  margin-top: 1.5rem;
 }
 
 .admin-dashboard__sidebar nav button,
@@ -143,10 +144,80 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
   text-align: left;
 }
 
-.admin-dashboard__sidebar nav button:hover,
-.admin-dashboard__sidebar nav button.is-active {
-  background: #edf5ff;
+.admin-dashboard__nav-group {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle {
+  position: relative;
+  min-height: 30px;
+  gap: 0.5rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 7px;
+  background: transparent;
+  color: #8491a4;
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.065em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle:hover,
+.admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle.is-current {
+  background: transparent;
+  color: #475569;
+}
+
+.admin-dashboard__nav-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard__nav-group-chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  transition: transform 160ms ease;
+}
+
+.admin-dashboard__nav-group-toggle[aria-expanded="true"] .admin-dashboard__nav-group-chevron {
+  transform: rotate(180deg);
+}
+
+.admin-dashboard__nav-group-items {
+  display: grid;
+  gap: 0.15rem;
+  padding-left: 0.2rem;
+}
+
+.admin-dashboard__nav-group-items[hidden] {
+  display: none;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-item {
+  border-left: 2px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-item:hover {
+  background: #f7f9fc;
+  color: #344054;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-item.is-active {
+  border-left-color: #087dff;
+  background: #f2f7fd;
   color: #087dff;
+}
+
+.admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle:focus-visible,
+.admin-dashboard__sidebar nav .admin-dashboard__nav-item:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
 }
 
 .admin-dashboard__nav-tooltip {
@@ -169,10 +240,28 @@ html[data-theme="dark"] .admin-dashboard__landing-link {
 }
 
 .admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar nav {
+  gap: 0.55rem;
   margin-top: 1.25rem;
 }
 
-.admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar nav button {
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle {
+  position: relative;
+  min-height: 36px;
+  justify-content: center;
+  gap: 0;
+  padding: .65rem .25rem;
+}
+
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__nav-group-label,
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__nav-group-chevron {
+  display: none;
+}
+
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__nav-group-items {
+  padding-left: 0;
+}
+
+.admin-dashboard.is-sidebar-collapsed .admin-dashboard__sidebar nav .admin-dashboard__nav-item {
   position: relative;
   justify-content: center;
   gap: 0;
@@ -1627,8 +1716,23 @@ html[data-theme="dark"] .admin-dashboard__sync-message {
   border-color: #1b2d43;
 }
 
-html[data-theme="dark"] .admin-dashboard__sidebar nav button:hover,
-html[data-theme="dark"] .admin-dashboard__sidebar nav button.is-active,
+html[data-theme="dark"] .admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle:hover,
+html[data-theme="dark"] .admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle.is-current {
+  background: transparent;
+  color: #b6c4d6;
+}
+
+html[data-theme="dark"] .admin-dashboard__sidebar nav .admin-dashboard__nav-item:hover {
+  background: #0e1e31;
+  color: #d7e0eb;
+}
+
+html[data-theme="dark"] .admin-dashboard__sidebar nav .admin-dashboard__nav-item.is-active {
+  border-left-color: #38bdf8;
+  background: #0d1d30;
+  color: #38bdf8;
+}
+
 html[data-theme="dark"] .admin-dashboard__catalog-icon {
   background: #10243a;
   color: #38bdf8;
@@ -5684,6 +5788,16 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     border-radius: 10px;
     font-size: 0.9rem;
     font-weight: 600;
+  }
+
+  .admin-dashboard__sidebar nav .admin-dashboard__nav-group-toggle {
+    min-height: 34px;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.66rem;
+  }
+
+  .admin-dashboard__nav-group-items {
+    gap: 0.2rem;
   }
 
   .admin-dashboard__nav-label {

@@ -169,6 +169,14 @@
     "accessDeniedDescription": "Questo account non dispone di un ruolo amministrativo.",
     "signOut": "Esci",
     "navigation": "Navigazione del pannello",
+    "navigationGroups": {
+      "home": "Home",
+      "operations": "Operazioni",
+      "routeNetwork": "Rete di rotte",
+      "contentMedia": "Contenuti e media",
+      "businessGrowth": "Sviluppo aziendale",
+      "system": "Controllo e sistema"
+    },
     "overviewSubtitle": "Panoramica operativa BUSNET",
     "overviewAnalyticsTitle": "Stato operativo e statistiche",
     "overviewAnalyticsBadge": "Telemetria in tempo reale",
@@ -426,6 +434,9 @@
       "locations": "Località",
       "popular": "Popolari",
       "content": "Contenuti",
+      "popularDestinations": "Destinazioni popolari",
+      "creativeSpace": "Spazio creativo",
+      "marketing": "Marketing e analisi",
       "settings": "Impostazioni",
       "audit": "Audit"
     },

@@ -172,6 +172,14 @@
     "accessDeniedDescription": "Цей обліковий запис не має ролі адміністратора.",
     "signOut": "Вийти",
     "navigation": "Навігація кабінету",
+    "navigationGroups": {
+      "home": "Головна",
+      "operations": "Операційна робота",
+      "routeNetwork": "Маршрутна мережа",
+      "contentMedia": "Контент і медіа",
+      "businessGrowth": "Розвиток бізнесу",
+      "system": "Контроль і система"
+    },
     "overviewSubtitle": "Операційна сводка BUSNET",
     "overviewAnalyticsTitle": "Операційний статус та аналітика",
     "overviewAnalyticsBadge": "Real-time телеметрія",
@@ -429,6 +437,9 @@
       "locations": "Міста",
       "popular": "Популярні",
       "content": "Контент",
+      "popularDestinations": "Популярні напрямки",
+      "creativeSpace": "Творчий простір",
+      "marketing": "Маркетинг та аналітика",
       "settings": "Налаштування",
       "audit": "Аудит"
     },

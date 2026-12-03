@@ -172,6 +172,14 @@
     "accessDeniedDescription": "This account does not have an administrator role.",
     "signOut": "Sign out",
     "navigation": "Dashboard navigation",
+    "navigationGroups": {
+      "home": "Home",
+      "operations": "Operations",
+      "routeNetwork": "Route network",
+      "contentMedia": "Content & media",
+      "businessGrowth": "Business growth",
+      "system": "System & control"
+    },
     "overviewSubtitle": "BUSNET operational overview",
     "overviewAnalyticsTitle": "Operational status & analytics",
     "overviewAnalyticsBadge": "Real-time telemetry",
@@ -429,6 +437,9 @@
       "locations": "Locations",
       "popular": "Popular",
       "content": "Content",
+      "popularDestinations": "Popular destinations",
+      "creativeSpace": "Creative space",
+      "marketing": "Marketing & analytics",
       "settings": "Settings",
       "audit": "Audit"
     },

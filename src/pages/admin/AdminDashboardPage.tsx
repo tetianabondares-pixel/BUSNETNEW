@@ -79,9 +79,44 @@ import "./AdminDashboardPage.css";
 
 type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings" | "marketing";
 type AdminRole = "super_admin" | "admin" | "content_manager" | "support" | "provider_operator" | "marketing_analyst";
+type AdminNavGroupId = "home" | "operations" | "routeNetwork" | "contentMedia" | "businessGrowth" | "system";
 type DataSection = "stats" | "bookings" | "passengers" | "cancellations" | "providerLogs" | "routes" | "locations" | "popularRoutes" | "publicContent" | "auditLogs" | "settings" | "notifications";
 type BookingCategory = "all" | "attention" | "upcoming" | "completed" | "cancelled";
 type ProviderLogFilter = "all" | "success" | "errors";
+
+const ADMIN_NAV_GROUPS: Array<{
+  id: AdminNavGroupId;
+  translationKey: string;
+  icon: typeof LayoutDashboard;
+  tabs: Tab[];
+}> = [
+  { id: "home", translationKey: "admin.navigationGroups.home", icon: LayoutDashboard, tabs: ["overview"] },
+  { id: "operations", translationKey: "admin.navigationGroups.operations", icon: TicketCheck, tabs: ["bookings", "passengers", "cancellations"] },
+  { id: "routeNetwork", translationKey: "admin.navigationGroups.routeNetwork", icon: MapIcon, tabs: ["catalog", "routes", "locations", "popular"] },
+  { id: "contentMedia", translationKey: "admin.navigationGroups.contentMedia", icon: FileText, tabs: ["content", "blog"] },
+  { id: "businessGrowth", translationKey: "admin.navigationGroups.businessGrowth", icon: Activity, tabs: ["marketing"] },
+  { id: "system", translationKey: "admin.navigationGroups.system", icon: Settings, tabs: ["audit", "settings"] },
+];
+
+const ADMIN_NAV_GROUPS_STORAGE_KEY = "busnet_admin_nav_expanded_groups";
+
+function readExpandedAdminNavGroups(): AdminNavGroupId[] {
+  const defaultGroups = ADMIN_NAV_GROUPS.map(({ id }) => id);
+  if (typeof window === "undefined") return defaultGroups;
+  try {
+    const stored = window.localStorage.getItem(ADMIN_NAV_GROUPS_STORAGE_KEY);
+    if (!stored) return defaultGroups;
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed) || !parsed.every((id) => ADMIN_NAV_GROUPS.some((group) => group.id === id))) {
+      console.warn("Unable to read saved admin navigation groups: invalid stored value.");
+      return defaultGroups;
+    }
+    return ADMIN_NAV_GROUPS.filter(({ id }) => parsed.includes(id)).map(({ id }) => id);
+  } catch (error) {
+    console.warn("Unable to read saved admin navigation groups.", error);
+    return defaultGroups;
+  }
+}
 
 const ADMIN_PATHS: Record<string, Tab> = {
   "/admin/bookings": "bookings",
@@ -799,6 +834,7 @@ export function AdminDashboardPage() {
   const agentInputRef = useRef<HTMLTextAreaElement>(null);
   const agentWorkingRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [expandedNavGroups, setExpandedNavGroups] = useState<AdminNavGroupId[]>(readExpandedAdminNavGroups);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [blogButtonSpinning, setBlogButtonSpinning] = useState(false);
   const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
@@ -2766,14 +2802,44 @@ export function AdminDashboardPage() {
     { id: "catalog", label: t("admin.tabs.catalog"), icon: RefreshCw, roles: ["super_admin", "admin", "provider_operator"] },
     { id: "routes", label: t("admin.tabs.routes"), icon: MapIcon, roles: ["super_admin", "admin", "provider_operator"] },
     { id: "locations", label: t("admin.tabs.locations"), icon: MapIcon, roles: ["super_admin", "admin", "content_manager", "provider_operator"] },
-    { id: "popular", label: t("admin.tabs.popular"), icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
+    { id: "popular", label: t("admin.tabs.popularDestinations"), icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
     { id: "content", label: t("admin.tabs.content"), icon: Settings, roles: ["super_admin", "admin", "content_manager"] },
     { id: "blog", label: blogLabels[blogLocale].sectionTitle, icon: BookOpen, roles: ["super_admin", "admin", "content_manager"] },
     { id: "audit", label: t("admin.tabs.audit"), icon: Users, roles: ["super_admin", "admin", "support"] },
     { id: "settings", label: t("admin.tabs.settings"), icon: Settings, roles: ["super_admin", "admin"] },
-    { id: "marketing", label: "Маркетинг та аналітика", icon: Activity, roles: ["super_admin", "admin", "marketing_analyst"] },
+    { id: "marketing", label: t("admin.tabs.marketing"), icon: Activity, roles: ["super_admin", "admin", "marketing_analyst"] },
   ];
-  const navItems = allNavItems.filter((item) => item.roles.includes(role as AdminRole));
+  const navGroups = ADMIN_NAV_GROUPS
+    .map((group) => ({
+      ...group,
+      label: t(group.translationKey),
+      items: allNavItems
+        .filter((item) => group.tabs.includes(item.id) && item.roles.includes(role as AdminRole))
+        .map((item) => ({
+          ...item,
+          label: item.id === "blog" ? t("admin.tabs.creativeSpace") : item.label,
+        })),
+    }))
+    .filter((group) => group.items.length > 0);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ADMIN_NAV_GROUPS_STORAGE_KEY, JSON.stringify(expandedNavGroups));
+    } catch (error) {
+      console.warn("Unable to save admin navigation groups.", error);
+    }
+  }, [expandedNavGroups]);
+  useEffect(() => {
+    const activeGroup = ADMIN_NAV_GROUPS.find((group) => group.tabs.includes(tab));
+    if (!activeGroup) return;
+    setExpandedNavGroups((groups) =>
+      groups.includes(activeGroup.id) ? groups : [...groups, activeGroup.id],
+    );
+  }, [tab]);
+  const toggleNavGroup = (groupId: AdminNavGroupId) => {
+    setExpandedNavGroups((groups) =>
+      groups.includes(groupId) ? groups.filter((id) => id !== groupId) : [...groups, groupId],
+    );
+  };
   const unreadNotificationCount = notifications.filter((item) => !item.read_at).length;
   const providerLogGroups = groupProviderLogs(providerLogs);
   const providerLogPageSize = providerLogHistoryExpanded ? 25 : 10;
@@ -2934,26 +3000,52 @@ export function AdminDashboardPage() {
           </button>
         </div>
         <nav aria-label={t("admin.navigation")}>
-          {navItems.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              className={tab === id ? "is-active" : ""}
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navigate(TAB_PATHS[id]);
-              }}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span className="admin-dashboard__nav-label">{label}</span>
-              {id === "bookings" && notifications.filter((item) => item.type === "new_booking" && !item.read_at).length > 0 && (
-                <span className="admin-dashboard__nav-count">
-                  {notifications.filter((item) => item.type === "new_booking" && !item.read_at).length}
-                </span>
-              )}
-              <span className="admin-dashboard__nav-tooltip" role="tooltip">{label}</span>
-            </button>
-          ))}
+          {navGroups.map(({ id: groupId, label, icon: GroupIcon, items, tabs }) => {
+            const expanded = expandedNavGroups.includes(groupId);
+            const groupHasActiveItem = tabs.includes(tab);
+            const itemGroupId = `admin-navigation-${groupId}`;
+            return (
+              <section className="admin-dashboard__nav-group" key={groupId}>
+                <button
+                  type="button"
+                  className={`admin-dashboard__nav-group-toggle${groupHasActiveItem ? " is-current" : ""}`}
+                  aria-label={label}
+                  aria-expanded={expanded}
+                  aria-controls={itemGroupId}
+                  onClick={() => toggleNavGroup(groupId)}
+                >
+                  <GroupIcon size={16} aria-hidden="true" />
+                  <span className="admin-dashboard__nav-group-label">{label}</span>
+                  <ChevronDown size={14} className="admin-dashboard__nav-group-chevron" aria-hidden="true" />
+                  <span className="admin-dashboard__nav-tooltip" role="tooltip">{label}</span>
+                </button>
+                <div className="admin-dashboard__nav-group-items" id={itemGroupId} hidden={!expanded}>
+                  {items.map(({ id, label: itemLabel, icon: Icon }) => (
+                    <button
+                      key={id}
+                      className={`admin-dashboard__nav-item${tab === id ? " is-active" : ""}`}
+                      type="button"
+                      aria-label={itemLabel}
+                      aria-current={tab === id ? "page" : undefined}
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigate(TAB_PATHS[id]);
+                      }}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                      <span className="admin-dashboard__nav-label">{itemLabel}</span>
+                      {id === "bookings" && notifications.filter((item) => item.type === "new_booking" && !item.read_at).length > 0 && (
+                        <span className="admin-dashboard__nav-count">
+                          {notifications.filter((item) => item.type === "new_booking" && !item.read_at).length}
+                        </span>
+                      )}
+                      <span className="admin-dashboard__nav-tooltip" role="tooltip">{itemLabel}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </nav>
         <div className="admin-dashboard__account">
           <div data-tooltip={role} title={role} role="img" aria-label={role}>
