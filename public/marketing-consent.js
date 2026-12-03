@@ -35,7 +35,6 @@
       close: "Закрити",
       unavailableTitle: "Зараз працюють лише необхідні cookies",
       unavailable: "Необов’язкове відстеження вимкнене. Ви можете й далі шукати маршрути та бронювати поїздки.",
-      reopen: "Налаштування приватності",
     },
     en: {
       title: "Privacy choices",
@@ -52,7 +51,6 @@
       close: "Close",
       unavailableTitle: "Only essential cookies are active",
       unavailable: "Optional tracking is off. You can still search routes and book trips as usual.",
-      reopen: "Privacy choices",
     },
     it: {
       title: "Scelte sulla privacy",
@@ -69,7 +67,6 @@
       close: "Chiudi",
       unavailableTitle: "Sono attivi solo i cookie necessari",
       unavailable: "Il tracciamento facoltativo è disattivato. Puoi comunque cercare itinerari e prenotare normalmente.",
-      reopen: "Scelte sulla privacy",
     },
   };
   const getLocale = () => {
@@ -244,7 +241,6 @@
     }
 
     currentConsent = choices;
-    renderReopenControl();
     if (choices.analytics || choices.advertising) {
       const id = ensureSession();
       if (id) void requestMarketing("consent", consentPayload(choices, id));
@@ -396,21 +392,6 @@
     return element;
   }
 
-  function renderReopenControl() {
-    const existing = document.querySelector(".busnet-consent__reopen");
-    const hasValidConsent = currentConsent?.version === config.consentVersion;
-    if (existing) {
-      existing.hidden = !hasValidConsent;
-      existing.textContent = text.reopen;
-      return;
-    }
-    const button = createElement("button", "busnet-consent__reopen", text.reopen);
-    button.type = "button";
-    button.hidden = !hasValidConsent;
-    button.addEventListener("click", () => renderBanner(true));
-    document.body.appendChild(button);
-  }
-
   function renderBanner(showSettings = false) {
     let panel = document.querySelector(".busnet-consent");
     if (!panel) {
@@ -529,12 +510,10 @@
       locale = getLocale();
       text = copy[locale];
       policyUrl = getCookiePolicyUrl(locale);
-      renderReopenControl();
       renderBanner();
     },
   };
 
-  renderReopenControl();
   if (currentConsent?.version === config.consentVersion && configured) {
     const id = currentConsent.analytics || currentConsent.advertising ? ensureSession() : null;
     if (id) void requestMarketing("consent", consentPayload(currentConsent, id));

@@ -130,26 +130,6 @@
   outline-offset: 2px;
 }
 
-.busnet-consent__reopen {
-  position: fixed;
-  z-index: 9999;
-  inset: auto auto 1rem 1rem;
-  min-height: 36px;
-  padding: 0.4rem 0.65rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  background: #fff;
-  color: #34445a;
-  font: 600 12px/1.2 system-ui, sans-serif;
-  cursor: pointer;
-  box-shadow: 0 3px 12px rgba(16, 24, 40, 0.12);
-}
-
-.busnet-consent__reopen:focus-visible {
-  outline: 3px solid #70b5ff;
-  outline-offset: 2px;
-}
-
 @media (max-width: 520px) {
   .busnet-consent {
     inset-inline: 0.65rem;

@@ -43,9 +43,6 @@ function createBrowser() {
       if (selector === ".busnet-consent") {
         return body.children.find((child) => child.className === "busnet-consent") ?? null;
       }
-      if (selector === ".busnet-consent__reopen") {
-        return body.children.find((child) => child.className === "busnet-consent__reopen") ?? null;
-      }
       return null;
     },
   };
@@ -125,7 +122,7 @@ test("accepting consent enables only configured tags and sends minimal events", 
 
   assert.equal(panel.hidden, true);
   assert.equal(browser.body.children.find((child) =>
-    child.className === "busnet-consent__reopen").hidden, false);
+    child.className === "busnet-consent__reopen"), undefined);
   assert.equal(browser.head.children.length, 2);
   assert.equal(browser.head.children.some((scriptElement) =>
     scriptElement.src.includes("googletagmanager.com/gtm.js")), true);
@@ -182,7 +179,7 @@ test("rejecting optional tracking keeps external tags unloaded", () => {
   assert.equal(savedConsent.version, "policy-v1");
   assert.equal(typeof savedConsent.updatedAt, "string");
   assert.equal(browser.body.children.find((child) =>
-    child.className === "busnet-consent__reopen").hidden, false);
+    child.className === "busnet-consent__reopen"), undefined);
 });
 
 test("the banner close control records refusal and keeps optional tags disabled", () => {
@@ -257,6 +254,8 @@ test("the public marketing API reopens granular consent settings", () => {
   const panel = consentPanel(browser);
   findElement(panel, (child) => child.textContent === "Прийняти всі").click();
   assert.equal(panel.hidden, true);
+  assert.equal(browser.body.children.find((child) =>
+    child.className === "busnet-consent__reopen"), undefined);
 
   browser.context.window.busnetMarketing.openSettings();
 
