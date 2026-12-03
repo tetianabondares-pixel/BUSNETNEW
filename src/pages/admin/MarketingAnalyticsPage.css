@@ -32,6 +32,14 @@
   flex-wrap: wrap;
 }
 
+.marketing-dashboard__push-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: #64748b;
+  font-size: .8rem;
+  text-align: right;
+}
+
 .marketing-dashboard__back {
   display: inline-flex;
   align-items: center;

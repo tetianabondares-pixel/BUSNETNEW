@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 const migrationUrl = new URL("../supabase/migrations/20261201234644_marketing_analytics.sql", import.meta.url);
 const visitorNotificationsMigrationUrl = new URL("../supabase/migrations/20261202014000_marketing_visitor_notifications.sql", import.meta.url);
+const webPushMigrationUrl = new URL("../supabase/migrations/20261203141038_marketing_push_notifications.sql", import.meta.url);
 const analyticsSessionId = "123e4567-e89b-12d3-a456-426614174001";
 const fromLocationId = "123e4567-e89b-12d3-a456-426614174002";
 const toLocationId = "123e4567-e89b-12d3-a456-426614174003";
@@ -14,6 +15,8 @@ const bookingId = "123e4567-e89b-12d3-a456-426614174006";
 const analystId = "123e4567-e89b-12d3-a456-426614174007";
 const adminId = "123e4567-e89b-12d3-a456-426614174013";
 const advertisingOnlySessionId = "123e4567-e89b-12d3-a456-426614174014";
+const secondAnalyticsSessionId = "123e4567-e89b-12d3-a456-426614174015";
+const thirdAnalyticsSessionId = "123e4567-e89b-12d3-a456-426614174016";
 
 test("marketing analytics requires consent, records real booking state and protects reports", async () => {
   const db = new PGlite();
@@ -21,13 +24,15 @@ test("marketing analytics requires consent, records real booking state and prote
     await db.exec(`
       create role anon;
       create role authenticated;
-      create role service_role;
+      create role service_role bypassrls;
       create publication supabase_realtime;
       create schema auth;
       create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
+      grant usage on schema auth to authenticated;
+      grant execute on function auth.uid() to authenticated;
       create table public.admin_notifications(
         id uuid primary key default gen_random_uuid(),
         recipient_id uuid not null references auth.users(id) on delete cascade,
@@ -45,8 +50,9 @@ test("marketing analytics requires consent, records real booking state and prote
         role text not null,
         active boolean not null default true
       );
+      grant select on public.admin_notifications to authenticated;
       create function public.has_admin_role(p_roles text[]) returns boolean
-      language sql stable as $$
+      language sql stable security definer as $$
         select exists (
           select 1 from public.admin_profiles
            where user_id = auth.uid()
@@ -81,6 +87,7 @@ test("marketing analytics requires consent, records real booking state and prote
     `);
     await db.exec(await readFile(migrationUrl, "utf8"));
     await db.exec(await readFile(visitorNotificationsMigrationUrl, "utf8"));
+    await db.exec(await readFile(webPushMigrationUrl, "utf8"));
 
     const permissions = await db.query(`
       select
@@ -90,7 +97,12 @@ test("marketing analytics requires consent, records real booking state and prote
         has_function_privilege('anon', 'public.marketing_dashboard_report(timestamptz,timestamptz)', 'EXECUTE') as anon_can_read_report,
         has_function_privilege('authenticated', 'public.marketing_dashboard_report(timestamptz,timestamptz)', 'EXECUTE') as auth_can_read_report,
         has_function_privilege('service_role', 'public.marketing_record_booking_event(uuid)', 'EXECUTE') as service_can_record_booking,
-        has_table_privilege('service_role', 'public.marketing_sessions', 'SELECT') as service_can_lookup_session
+        has_table_privilege('service_role', 'public.marketing_sessions', 'SELECT') as service_can_lookup_session,
+        has_table_privilege('authenticated', 'public.marketing_push_subscriptions', 'SELECT') as auth_can_read_push_subscriptions,
+        has_function_privilege('anon', 'public.save_marketing_push_subscription(text,text,text)', 'EXECUTE') as anon_can_save_push,
+        has_function_privilege('authenticated', 'public.save_marketing_push_subscription(text,text,text)', 'EXECUTE') as auth_can_save_push,
+        has_function_privilege('authenticated', 'public.claim_marketing_visitor_push(uuid,uuid)', 'EXECUTE') as auth_can_claim_push,
+        has_function_privilege('service_role', 'public.claim_marketing_visitor_push(uuid,uuid)', 'EXECUTE') as service_can_claim_push
     `);
     assert.deepEqual(permissions.rows[0], {
       anon_can_insert: false,
@@ -100,6 +112,11 @@ test("marketing analytics requires consent, records real booking state and prote
       auth_can_read_report: true,
       service_can_record_booking: true,
       service_can_lookup_session: true,
+      auth_can_read_push_subscriptions: false,
+      anon_can_save_push: false,
+      auth_can_save_push: true,
+      auth_can_claim_push: false,
+      service_can_claim_push: true,
     });
 
     await db.exec("set role anon");
@@ -114,6 +131,113 @@ test("marketing analytics requires consent, records real booking state and prote
         from public.admin_notifications
        where recipient_id = '${adminId}' and type = 'new_visitor'
     `)).rows[0].count, 1);
+    await db.exec(`
+      select set_config('request.jwt.claim.sub', '${analystId}', false);
+      set role authenticated;
+    `);
+    assert.equal((await db.query(`
+      select public.save_marketing_push_subscription(
+        'https://fcm.googleapis.com/fcm/send/analyst-test',
+        '${"c".repeat(87)}',
+        '${"d".repeat(22)}'
+      ) result
+    `)).rows[0].result, true);
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.admin_notifications
+       where recipient_id = '${analystId}' and type = 'new_visitor'
+    `)).rows[0].count, 1);
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.admin_notifications
+       where recipient_id = '${adminId}'
+    `)).rows[0].count, 0);
+    await db.exec("reset role");
+    await db.exec(`
+      select set_config('request.jwt.claim.sub', '${adminId}', false);
+      set role authenticated;
+    `);
+    const notificationId = (await db.query(`
+      select id from public.admin_notifications
+       where recipient_id = '${adminId}' and type = 'new_visitor'
+    `)).rows[0].id;
+    const firstRead = (await db.query(`
+      select read_at::text from public.mark_admin_notification_read($1)
+    `, [notificationId])).rows[0].read_at;
+    const secondRead = (await db.query(`
+      select read_at::text from public.mark_admin_notification_read($1)
+    `, [notificationId])).rows[0].read_at;
+    const savedRead = (await db.query(`
+      select read_at::text from public.admin_notifications where id = $1
+    `, [notificationId])).rows[0].read_at;
+    assert.ok(firstRead);
+    assert.equal(firstRead, savedRead);
+    assert.equal(secondRead, savedRead);
+    assert.equal((await db.query(`
+      select public.save_marketing_push_subscription(
+        'https://fcm.googleapis.com/fcm/send/admin-test',
+        '${"a".repeat(87)}',
+        '${"b".repeat(22)}'
+      ) result
+    `)).rows[0].result, true);
+    await assert.rejects(
+      db.query("select * from public.marketing_push_subscriptions"),
+      /permission denied/,
+    );
+    await db.exec("reset role");
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.marketing_push_subscriptions
+       where recipient_id = '${adminId}'
+    `)).rows[0].count, 1);
+    await db.exec("set role service_role");
+    assert.equal((await db.query(`
+      select public.claim_marketing_visitor_push('${adminId}', '${analyticsSessionId}') result
+    `)).rows[0].result, true);
+    assert.equal((await db.query(`
+      select public.claim_marketing_visitor_push('${adminId}', '${analyticsSessionId}') result
+    `)).rows[0].result, false);
+    await db.exec("reset role");
+
+    await db.exec("set role anon");
+    assert.equal((await db.query(`
+      select public.marketing_record_consent(
+        '${secondAnalyticsSessionId}', true, false, 'policy-v1'
+      ) result
+    `)).rows[0].result, true);
+    assert.equal((await db.query(`
+      select public.marketing_record_consent(
+        '${thirdAnalyticsSessionId}', true, false, 'policy-v1'
+      ) result
+    `)).rows[0].result, true);
+    await db.exec("reset role");
+    await db.exec("set role service_role");
+    assert.equal((await db.query(`
+      select public.claim_marketing_visitor_push('${adminId}', '${secondAnalyticsSessionId}') result
+    `)).rows[0].result, false);
+    await db.exec(`
+      update public.marketing_push_rate_limits
+         set last_sent_at = now() - interval '6 minutes'
+       where recipient_id = '${adminId}';
+    `);
+    assert.equal((await db.query(`
+      select public.claim_marketing_visitor_push('${adminId}', '${thirdAnalyticsSessionId}') result
+    `)).rows[0].result, true);
+    await db.exec("reset role");
+    await db.exec(`
+      select set_config('request.jwt.claim.sub', '${adminId}', false);
+      set role authenticated;
+    `);
+    assert.equal((await db.query(`
+      select public.delete_marketing_push_subscription('https://fcm.googleapis.com/fcm/send/admin-test') result
+    `)).rows[0].result, true);
+    await db.exec("reset role");
+    assert.equal((await db.query(`
+      select count(*)::integer as count
+        from public.marketing_push_subscriptions
+       where recipient_id = '${adminId}'
+    `)).rows[0].count, 0);
+
     await db.exec("set role anon");
     assert.equal((await db.query(`
       select public.marketing_record_consent(
@@ -125,7 +249,7 @@ test("marketing analytics requires consent, records real booking state and prote
       select count(*)::integer as count
         from public.admin_notifications
        where recipient_id = '${adminId}' and type = 'new_visitor'
-    `)).rows[0].count, 1);
+    `)).rows[0].count, 3);
     await db.exec("set role anon");
     const pageEventId = "123e4567-e89b-12d3-a456-426614174008";
     assert.equal((await db.query(`
@@ -220,7 +344,7 @@ test("marketing analytics requires consent, records real booking state and prote
       select count(*)::integer as count
         from public.admin_notifications
        where recipient_id = '${adminId}' and type = 'new_visitor'
-    `)).rows[0].count, 1);
+    `)).rows[0].count, 3);
   } finally {
     await db.close();
   }

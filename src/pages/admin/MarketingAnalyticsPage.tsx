@@ -101,6 +101,12 @@ function isReport(value: unknown): value is MarketingReport {
   return Boolean(value && typeof value === "object" && "metrics" in value && "funnel" in value);
 }
 
+function decodeVapidPublicKey(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const decoded = window.atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
+}
+
 export function MarketingAnalyticsPage() {
   const [activeTab, setActiveTab] = useState<MarketingTab>("overview");
   const [report, setReport] = useState<MarketingReport | null>(null);
@@ -110,7 +116,12 @@ export function MarketingAnalyticsPage() {
     () => "Notification" in window ? Notification.permission : "unsupported",
   );
   const [visitorAlert, setVisitorAlert] = useState<VisitorNotification | null>(null);
+  const [visitorPushSubscription, setVisitorPushSubscription] = useState<PushSubscription | null>(null);
+  const [visitorPushStatus, setVisitorPushStatus] = useState("");
+  const [visitorPushBusy, setVisitorPushBusy] = useState(false);
   const period = useMemo(getDefaultPeriod, []);
+  const config = window.BUSNET_MARKETING_CONFIG || {};
+  const webPushPublicKey = config.webPushPublicKey;
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -135,6 +146,61 @@ export function MarketingAnalyticsPage() {
   }, [loadReport]);
 
   useEffect(() => {
+    let active = true;
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setVisitorPushStatus("Цей браузер не підтримує Web Push.");
+      return () => { active = false; };
+    }
+    void navigator.serviceWorker.getRegistration()
+      .then(async (registration) => {
+        if (!active) return;
+        if (!registration) {
+          setVisitorPushStatus(webPushPublicKey
+            ? "Push стане доступним після публікації сайту."
+            : "Web Push ще не налаштовано для цього сайту.");
+          return;
+        }
+        const subscription = await registration.pushManager.getSubscription();
+        if (!active) return;
+        setVisitorPushSubscription(subscription);
+        if (!subscription) {
+          if (Notification.permission === "denied") {
+            setVisitorPushStatus("Дозвольте сповіщення BUSNET у налаштуваннях браузера.");
+          } else if (!webPushPublicKey) {
+            setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
+          }
+          return;
+        }
+        if (!webPushPublicKey) {
+          setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
+          return;
+        }
+        if (Notification.permission !== "granted") {
+          setVisitorPushStatus("Дозвіл на push-сповіщення вимкнено в налаштуваннях браузера.");
+          return;
+        }
+
+        const keys = subscription.toJSON().keys;
+        if (!keys?.p256dh || !keys.auth) {
+          throw new Error("Push subscription keys are missing");
+        }
+        const { error } = await supabase.rpc("save_marketing_push_subscription", {
+          p_endpoint: subscription.endpoint,
+          p_p256dh_key: keys.p256dh,
+          p_auth_key: keys.auth,
+        });
+        if (error) throw error;
+        if (active) setVisitorPushStatus("Push-сповіщення увімкнено для цього браузера.");
+      })
+      .catch((error: unknown) => {
+        console.error("Marketing Web Push subscription could not be restored", error);
+        if (active) setVisitorPushStatus("Не вдалося перевірити push-підписку.");
+      });
+
+    return () => { active = false; };
+  }, [webPushPublicKey]);
+
+  useEffect(() => {
     let dismissTimer: number | null = null;
     const channel = supabase
       .channel("marketing-visitor-notifications")
@@ -154,18 +220,6 @@ export function MarketingAnalyticsPage() {
           });
           if (dismissTimer !== null) window.clearTimeout(dismissTimer);
           dismissTimer = window.setTimeout(() => setVisitorAlert(null), 8000);
-
-          if ("Notification" in window && Notification.permission === "granted") {
-            try {
-              new Notification(notification.title, {
-                body: notification.message,
-                icon: "/icons/busnet-192.png",
-                tag: notification.id,
-              });
-            } catch (error) {
-              console.error("Marketing visitor notification could not be shown", error);
-            }
-          }
         },
       )
       .subscribe((status) => {
@@ -180,20 +234,79 @@ export function MarketingAnalyticsPage() {
     };
   }, []);
 
-  const enableVisitorNotifications = async () => {
-    if (!("Notification" in window)) {
-      setNotificationPermission("unsupported");
-      return;
-    }
+  const toggleVisitorPush = async () => {
+    if (visitorPushBusy) return;
+    setVisitorPushBusy(true);
     try {
-      setNotificationPermission(await Notification.requestPermission());
+      if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        setNotificationPermission("unsupported");
+        setVisitorPushStatus("Цей браузер не підтримує Web Push.");
+        return;
+      }
+
+      if (visitorPushSubscription) {
+        const { error } = await supabase.rpc("delete_marketing_push_subscription", {
+          p_endpoint: visitorPushSubscription.endpoint,
+        });
+        if (error) throw error;
+        await visitorPushSubscription.unsubscribe();
+        setVisitorPushSubscription(null);
+        setVisitorPushStatus("Push-сповіщення вимкнено для цього браузера.");
+        return;
+      }
+
+      if (!webPushPublicKey) {
+        setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        setVisitorPushStatus("Push стане доступним після публікації сайту.");
+        return;
+      }
+
+      let permission = Notification.permission;
+      if (permission === "default") permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission !== "granted") {
+        setVisitorPushStatus(permission === "denied"
+          ? "Дозвольте сповіщення BUSNET у налаштуваннях браузера."
+          : "Для push-сповіщень потрібно надати дозвіл браузеру.");
+        return;
+      }
+
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidPublicKey(webPushPublicKey),
+      });
+      const keys = subscription.toJSON().keys;
+      if (!keys?.p256dh || !keys.auth) {
+        throw new Error("Push subscription keys are missing");
+      }
+      const { error } = await supabase.rpc("save_marketing_push_subscription", {
+        p_endpoint: subscription.endpoint,
+        p_p256dh_key: keys.p256dh,
+        p_auth_key: keys.auth,
+      });
+      if (error) {
+        await subscription.unsubscribe();
+        throw error;
+      }
+      setVisitorPushSubscription(subscription);
+      setVisitorPushStatus("Push-сповіщення увімкнено для цього браузера.");
     } catch (error) {
-      console.error("Marketing visitor notification permission could not be requested", error);
-      setNotificationPermission("denied");
+      console.error("Marketing Web Push could not be updated", error);
+      setVisitorPushStatus("Не вдалося змінити push-сповіщення. Перевірте доступ і повторіть спробу.");
+    } finally {
+      setVisitorPushBusy(false);
     }
   };
 
-  const config = window.BUSNET_MARKETING_CONFIG || {};
+  const pushSupported = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+  const pushToggleDisabled = visitorPushBusy
+    || !pushSupported
+    || (!visitorPushSubscription && (!webPushPublicKey || notificationPermission === "denied"));
   const firstPartyTrackingConfigured = Boolean(
     config.privacyPolicyUrl && config.consentVersion && config.supabaseUrl && config.publishableKey,
   );
@@ -330,24 +443,33 @@ export function MarketingAnalyticsPage() {
           <button
             type="button"
             className="marketing-dashboard__notifications"
-            onClick={() => void enableVisitorNotifications()}
-            disabled={notificationPermission !== "default"}
-            title={notificationPermission === "denied"
-              ? "Дозвольте сповіщення BUSNET у налаштуваннях браузера"
-              : undefined}
+            onClick={() => void toggleVisitorPush()}
+            disabled={pushToggleDisabled}
+            title={!pushSupported
+              ? "Цей браузер не підтримує Web Push"
+              : !webPushPublicKey && !visitorPushSubscription
+                ? "Web Push ще не налаштовано для цього сайту"
+                : notificationPermission === "denied" && !visitorPushSubscription
+                  ? "Дозвольте сповіщення BUSNET у налаштуваннях браузера"
+                : undefined}
           >
             <Bell size={16} />
-            {notificationPermission === "granted"
-              ? "Сповіщення увімкнено"
-              : notificationPermission === "denied"
+            {visitorPushBusy
+              ? "Оновлення…"
+              : visitorPushSubscription
+                ? "Вимкнути push-сповіщення"
+                : !pushSupported
+                  ? "Push недоступний"
+                  : !webPushPublicKey
+                    ? "Push не налаштовано"
+                    : notificationPermission === "denied"
                 ? "Сповіщення заблоковані"
-                : notificationPermission === "unsupported"
-                  ? "Сповіщення недоступні"
-                  : "Увімкнути сповіщення"}
+                : "Увімкнути push-сповіщення"}
           </button>
           <button type="button" className="marketing-dashboard__refresh" onClick={() => void loadReport()} disabled={loading}>
             <RefreshCw size={16} className={loading ? "is-spinning" : ""} /> Оновити
           </button>
+          {visitorPushStatus && <p className="marketing-dashboard__push-status" role="status">{visitorPushStatus}</p>}
         </div>
       </header>
 

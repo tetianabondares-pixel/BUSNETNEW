@@ -8,7 +8,7 @@
 - Localized privacy, cookie, and booking-terms copy is presented without draft banners. This implementation change is not an independent legal review; confirm controller details, legal bases, international transfers, consent wording, and retention requirements before production release.
 - Analytics sessions and funnel events are stored in `marketing_sessions` and `marketing_events`; passenger contact fields are not included.
 - Visitor totals and alerts cover only anonymous sessions that accepted analytics cookies. BUSNET does not identify a visitor, and no visit is recorded when analytics consent is declined.
-- Admins can enable browser notifications in Marketing Center for new consented sessions. Notifications require the admin page to be open; push delivery while it is closed is not configured.
+- The Marketing Center shows in-app alerts for new consented sessions. Web Push is implemented for background delivery, but requires the Web Push migration, an Edge Function deployment, and VAPID configuration before it can work while the admin page is closed.
 - A booking is recorded as `booking_created` only after BUSNET saves the booking and passenger rows. It is not a payment confirmation.
 - BUSNET currently provides booking functionality only; passengers pay the driver when boarding, and BUSNET does not receive or process those payments.
 - Booking status totals come from BUSNET's booking database. Ad spend, Meta Conversions API, and Search Console data are not connected and must be shown as unavailable rather than zero.
@@ -25,8 +25,13 @@ Set these public values in the web build environment:
 | `VITE_CONSENT_POLICY_VERSION` | Version string changed when consent wording or purpose changes |
 | `VITE_GTM_ID` | GTM container ID; GA4 is configured inside this container |
 | `VITE_META_PIXEL_ID` | Optional Meta Pixel ID |
+| `VITE_WEB_PUSH_PUBLIC_KEY` | Public VAPID key used when an admin subscribes to Web Push |
 
 Only public IDs, the Supabase URL, and the publishable/anon key belong in the web build. Never put Meta access tokens, Google service-account credentials, or the Supabase service-role key in `VITE_*` variables or browser code.
+
+Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` as Supabase Edge Function secrets for `marketing-events`. Use one generated VAPID key pair: the public key must match `VITE_WEB_PUSH_PUBLIC_KEY`, while the private key stays only in Supabase. `VAPID_SUBJECT` should be an owned HTTPS URL or a monitored `mailto:` address. The function also requires its standard server-side `SUPABASE_SERVICE_ROLE_KEY`; never copy it to Vercel or a `VITE_*` variable.
+
+The admin must grant browser notification permission and enable push separately in Marketing Center. Subscriptions are private to the admin account, and the server sends a generic, non-identifying visitor alert only after analytics consent. Database claims deduplicate by recipient/session and limit delivery to one alert per recipient every five minutes; expired provider subscriptions are removed. Clicking a push opens the fixed `/admin/marketing` route. Disable push in Marketing Center to remove that browser subscription.
 
 The Edge Function validates the caller's `apikey` against `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`. If local, preview, or additional production origins are needed, explicitly add them to the origin allowlist in `supabase/functions/marketing-events/index.ts`.
 
@@ -57,6 +62,6 @@ Client-submitted events cannot create `booking_created`, `booking_cancelled`, or
 
 1. Confirm the canonical host, controller details, legal bases and international transfers, consent wording/version, and retention periods before production release. The current 30-day analytics expiry is provisional and is not an approved policy.
 2. Before production, add automated cleanup for expired analytics rows and verify the retention behavior; expiry timestamps alone do not delete records until a cleanup/report operation runs.
-3. Back up the production database, review and apply the additive migration, then deploy the Edge Function and web build. Do not deploy the code before the migration because booking writes use the new nullable `marketing_session_id` column.
+3. Back up the production database, review and apply the additive migration, then configure the VAPID secrets, deploy the Edge Function, and build/deploy the web app with the matching public key. Do not deploy the code before its migration because database writes use the new schema.
 4. Configure Meta CAPI and campaign-spend/Search Console integrations only after the required server-side credentials, access scopes, and data sources are approved. Do not send passenger email, phone, or booking identifiers to ad platforms.
-5. Test consent acceptance/rejection/revocation, the search-to-booking flow, cancellation, report role restrictions, and the distinction between booking creation and payment before opening the feature to production users.
+5. Test consent acceptance/rejection/revocation, the search-to-booking flow, cancellation, report role restrictions, and the distinction between booking creation and payment. For Web Push, verify that refusal produces no visitor alert, an opted-in session can alert a subscribed admin with the Marketing Center closed, clicking opens the admin route, and disabling push removes the subscription.

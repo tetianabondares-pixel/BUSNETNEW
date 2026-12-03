@@ -3,12 +3,14 @@
 interface ImportMetaEnv {
   readonly VITE_GTM_ID?: string;
   readonly VITE_META_PIXEL_ID?: string;
+  readonly VITE_WEB_PUSH_PUBLIC_KEY?: string;
   readonly VITE_CONSENT_POLICY_VERSION?: string;
 }
 
 interface BusnetMarketingConfig {
   tagManagerId?: string;
   metaPixelId?: string;
+  webPushPublicKey?: string;
   privacyPolicyUrl?: string;
   consentVersion?: string;
   supabaseUrl?: string;

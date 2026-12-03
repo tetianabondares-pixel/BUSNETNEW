@@ -40,6 +40,7 @@
       window.BUSNET_MARKETING_CONFIG = {
         tagManagerId: envValue("%VITE_GTM_ID%"),
         metaPixelId: envValue("%VITE_META_PIXEL_ID%"),
+        webPushPublicKey: envValue("%VITE_WEB_PUSH_PUBLIC_KEY%"),
         privacyPolicyUrl: new URL("/privacy", window.location.origin).href,
         consentVersion: envValue("%VITE_CONSENT_POLICY_VERSION%"),
         supabaseUrl: envValue("%VITE_SUPABASE_URL%"),

@@ -24,9 +24,19 @@ function createServiceWorker(fetchImpl) {
     async delete() { return true; },
     async match(request) { return cache.match(request); },
   };
+  const notifications = [];
+  const openedWindows = [];
+  const windows = [];
   const self = {
     location: { origin: "https://busnet.test" },
-    clients: { claim() {} },
+    registration: {
+      async showNotification(title, options) { notifications.push({ title, options }); },
+    },
+    clients: {
+      claim() {},
+      async matchAll() { return windows; },
+      async openWindow(url) { openedWindows.push(url); },
+    },
     skipWaiting() {},
     addEventListener(type, listener) { listeners.set(type, listener); },
   };
@@ -35,6 +45,9 @@ function createServiceWorker(fetchImpl) {
 
   return {
     cache,
+    notifications,
+    openedWindows,
+    windows,
     async fetch(request) {
       let responsePromise;
       listeners.get("fetch")({
@@ -42,6 +55,22 @@ function createServiceWorker(fetchImpl) {
         respondWith(promise) { responsePromise = Promise.resolve(promise); },
       });
       return responsePromise ?? null;
+    },
+    async push(data) {
+      let waitUntil;
+      listeners.get("push")({
+        data: { json: () => data },
+        waitUntil(promise) { waitUntil = Promise.resolve(promise); },
+      });
+      await waitUntil;
+    },
+    async click(notification) {
+      let waitUntil;
+      listeners.get("notificationclick")({
+        notification: { ...notification, close() {} },
+        waitUntil(promise) { waitUntil = Promise.resolve(promise); },
+      });
+      await waitUntil;
     },
   };
 }
@@ -85,4 +114,28 @@ test("API requests are not intercepted or cached by the service worker", async (
 
   assert.equal(response, null);
   assert.equal(fetchCalls, 0);
+});
+
+test("push notifications use bounded text and a fixed internal destination", async () => {
+  const worker = createServiceWorker(async () => new Response("ok"));
+
+  await worker.push({
+    title: "New visitor",
+    body: "A consented anonymous session started.",
+    url: "https://attacker.example",
+  });
+
+  assert.equal(worker.notifications.length, 1);
+  assert.equal(worker.notifications[0].title, "New visitor");
+  assert.equal(worker.notifications[0].options.body, "A consented anonymous session started.");
+  assert.equal(worker.notifications[0].options.tag, "busnet-new-visitor");
+  assert.equal(worker.notifications[0].options.data.url, "/admin/marketing");
+});
+
+test("notification clicks open the fixed admin marketing route", async () => {
+  const worker = createServiceWorker(async () => new Response("ok"));
+
+  await worker.click({ data: { url: "https://attacker.example" } });
+
+  assert.deepEqual(worker.openedWindows, ["https://busnet.test/admin/marketing"]);
 });

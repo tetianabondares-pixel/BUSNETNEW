@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import webPush from "npm:web-push@3.6.7";
 
 const allowedOrigins = new Set([
   "https://www.busnetua.it",
@@ -27,6 +28,12 @@ const publicPagePaths = new Set([
   "/blog/it",
 ]);
 const errorCodes = new Set(["provider_unavailable", "booking_failed", "validation", "network"]);
+const allowedPushHosts = new Set([
+  "fcm.googleapis.com",
+  "push.services.mozilla.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxBodyBytes = 8192;
 
@@ -107,7 +114,8 @@ function normalizeEvent(value: Record<string, unknown>) {
       || (fromLocationId != null && (typeof fromLocationId !== "string" || !uuidPattern.test(fromLocationId)))
       || (toLocationId != null && (typeof toLocationId !== "string" || !uuidPattern.test(toLocationId)))
       || ((fromLocationId == null) !== (toLocationId == null))
-      || (resultCount != null && (!Number.isInteger(resultCount) || resultCount < 0 || resultCount > 1000))
+      || (resultCount != null && (typeof resultCount !== "number"
+        || !Number.isInteger(resultCount) || resultCount < 0 || resultCount > 1000))
       || (errorCode != null && (typeof errorCode !== "string" || !errorCodes.has(errorCode)))) {
     return null;
   }
@@ -129,6 +137,120 @@ function normalizeEvent(value: Record<string, unknown>) {
     resultCount: resultCount == null ? null : resultCount as number,
     errorCode: errorCode == null ? null : errorCode as string,
   };
+}
+
+function isAllowedPushEndpoint(endpoint: string) {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:"
+      && !url.username
+      && !url.password
+      && (allowedPushHosts.has(url.hostname.toLowerCase())
+        || url.hostname.toLowerCase().endsWith(".notify.windows.com"));
+  } catch {
+    return false;
+  }
+}
+
+function pushStatusCode(error: unknown): number | null {
+  if (!error || typeof error !== "object" || !("statusCode" in error)) return null;
+  const statusCode = error.statusCode;
+  return typeof statusCode === "number" ? statusCode : null;
+}
+
+async function dispatchVisitorPush(supabaseUrl: string, sessionId: string) {
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
+  const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
+  const vapidSubject = Deno.env.get("VAPID_SUBJECT");
+  if (!serviceRoleKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+    console.warn("Marketing Web Push is not configured");
+    return;
+  }
+
+  webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data: notifications, error: notificationError } = await admin
+    .from("admin_notifications")
+    .select("recipient_id,title,message")
+    .eq("type", "new_visitor")
+    .contains("metadata", { marketing_session_id: sessionId });
+  if (notificationError) {
+    console.error("Marketing Web Push notifications could not be loaded", {
+      errorCode: notificationError.code,
+    });
+    return;
+  }
+  if (!notifications?.length) return;
+
+  const recipientIds = [...new Set(notifications.map((notification) => notification.recipient_id))];
+  const { data: subscriptions, error: subscriptionError } = await admin
+    .from("marketing_push_subscriptions")
+    .select("id,recipient_id,endpoint,p256dh_key,auth_key")
+    .in("recipient_id", recipientIds);
+  if (subscriptionError) {
+    console.error("Marketing Web Push subscriptions could not be loaded", {
+      errorCode: subscriptionError.code,
+    });
+    return;
+  }
+
+  const subscriptionsByRecipient = new Map<string, NonNullable<typeof subscriptions>>();
+  for (const subscription of subscriptions ?? []) {
+    const current = subscriptionsByRecipient.get(subscription.recipient_id) ?? [];
+    current.push(subscription);
+    subscriptionsByRecipient.set(subscription.recipient_id, current);
+  }
+
+  for (const notification of notifications) {
+    const recipientSubscriptions = subscriptionsByRecipient.get(notification.recipient_id) ?? [];
+    if (!recipientSubscriptions.length) continue;
+
+    const { data: claimed, error: claimError } = await admin.rpc("claim_marketing_visitor_push", {
+      p_recipient_id: notification.recipient_id,
+      p_session_id: sessionId,
+    });
+    if (claimError) {
+      console.error("Marketing Web Push delivery could not be claimed", {
+        errorCode: claimError.code,
+      });
+      continue;
+    }
+    if (claimed !== true) continue;
+
+    const payload = JSON.stringify({
+      title: notification.title.slice(0, 100),
+      body: notification.message.slice(0, 240),
+    });
+    for (const subscription of recipientSubscriptions) {
+      if (!isAllowedPushEndpoint(subscription.endpoint)) {
+        console.error("Marketing Web Push subscription endpoint was rejected");
+        continue;
+      }
+      try {
+        await webPush.sendNotification({
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh_key, auth: subscription.auth_key },
+        }, payload, { TTL: 60, urgency: "normal" });
+      } catch (error) {
+        const statusCode = pushStatusCode(error);
+        console.error("Marketing Web Push delivery failed", { statusCode });
+        if (statusCode === 404 || statusCode === 410) {
+          const { error: deleteError } = await admin
+            .from("marketing_push_subscriptions")
+            .delete()
+            .eq("id", subscription.id);
+          if (deleteError) {
+            console.error("Expired Marketing Web Push subscription could not be removed", {
+              errorCode: deleteError.code,
+            });
+          }
+        }
+      }
+    }
+  }
 }
 
 Deno.serve(async (request) => {
@@ -197,6 +319,15 @@ Deno.serve(async (request) => {
     if (error) {
       console.error("Marketing consent write failed", { errorCode: error.code });
       return response({ error: "Consent service unavailable" }, 503, origin);
+    }
+    if (data === true && consent.analyticsConsent) {
+      try {
+        await dispatchVisitorPush(supabaseUrl, consent.sessionId);
+      } catch (pushError) {
+        console.error("Marketing Web Push dispatch failed", {
+          statusCode: pushStatusCode(pushError),
+        });
+      }
     }
     return response({ accepted: data === true }, 200, origin);
   }

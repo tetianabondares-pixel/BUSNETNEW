@@ -32,6 +32,52 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data?.json() ?? {};
+  } catch (error) {
+    console.warn("Could not parse a BUSNET push notification", error);
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) payload = {};
+
+  const title = typeof payload.title === "string" ? payload.title.slice(0, 100) : "BUSNET";
+  const body = typeof payload.body === "string" ? payload.body.slice(0, 240) : "Нова анонімна сесія на сайті.";
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: "/icons/busnet-192.png",
+    badge: "/icons/busnet-192.png",
+    tag: "busnet-new-visitor",
+    data: { url: "/admin/marketing" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = new URL("/admin/marketing", self.location.origin);
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const adminWindow = windows.find((client) => {
+      try {
+        const url = new URL(client.url);
+        return url.origin === target.origin && url.pathname.startsWith("/admin");
+      } catch {
+        return false;
+      }
+    });
+
+    if (adminWindow) {
+      if (adminWindow.url !== target.href && adminWindow.navigate) {
+        await adminWindow.navigate(target.href);
+      }
+      await adminWindow.focus();
+      return;
+    }
+
+    await self.clients.openWindow(target.href);
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;

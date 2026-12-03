@@ -2662,6 +2662,23 @@ export function AdminDashboardPage() {
     navigate("/admin/login", { replace: true });
   };
 
+  useEffect(() => {
+    if (loading || !authorized) return;
+    try {
+      window.localStorage.setItem(ADMIN_NAV_GROUPS_STORAGE_KEY, JSON.stringify(expandedNavGroups));
+    } catch (error) {
+      console.warn("Unable to save admin navigation groups.", error);
+    }
+  }, [authorized, expandedNavGroups, loading]);
+  useEffect(() => {
+    if (loading || !authorized) return;
+    const activeGroup = ADMIN_NAV_GROUPS.find((group) => group.tabs.includes(tab));
+    if (!activeGroup) return;
+    setExpandedNavGroups((groups) =>
+      groups.includes(activeGroup.id) ? groups : [...groups, activeGroup.id],
+    );
+  }, [authorized, loading, tab]);
+
   if (loading) {
     return <BusnetLoadingScreen />;
   }
@@ -2821,20 +2838,6 @@ export function AdminDashboardPage() {
         })),
     }))
     .filter((group) => group.items.length > 0);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(ADMIN_NAV_GROUPS_STORAGE_KEY, JSON.stringify(expandedNavGroups));
-    } catch (error) {
-      console.warn("Unable to save admin navigation groups.", error);
-    }
-  }, [expandedNavGroups]);
-  useEffect(() => {
-    const activeGroup = ADMIN_NAV_GROUPS.find((group) => group.tabs.includes(tab));
-    if (!activeGroup) return;
-    setExpandedNavGroups((groups) =>
-      groups.includes(activeGroup.id) ? groups : [...groups, activeGroup.id],
-    );
-  }, [tab]);
   const toggleNavGroup = (groupId: AdminNavGroupId) => {
     setExpandedNavGroups((groups) =>
       groups.includes(groupId) ? groups.filter((id) => id !== groupId) : [...groups, groupId],
