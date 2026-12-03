@@ -1,0 +1,16 @@
+.blog-table{overflow-x:auto;margin:1.75rem 0;border:1px solid #dfe7f1;border-radius:10px;background:#fff}
+.blog-table:focus-visible{outline:2px solid #087dff;outline-offset:3px}
+.blog-table table{border-collapse:collapse;width:100%;min-width:28rem;text-align:left}
+.blog-table th,.blog-table td{padding:.75rem 1rem;border-bottom:1px solid #dfe7f1;vertical-align:top;overflow-wrap:anywhere}
+.blog-table th{background:#f4f7fb;font-weight:650}
+.blog-table tr:last-child td{border-bottom:0}
+.blog-callout,.blog-highlight{margin:1.75rem 0;padding:1rem 1.25rem;background:#edf3fa;border-left:3px solid #087dff}
+.blog-callout p{margin:0}
+.blog-callout--warning{border-color:#9c6900}
+.blog-callout--tip{border-color:#32755a}
+.blog-highlight{background:transparent;border-color:#95a9c2;font-weight:600}
+.blog-faq{margin:1.75rem 0}
+.blog-faq dt{font-weight:700;margin-top:1.25rem}
+.blog-faq dd{margin:.35rem 0 0}
+.blog-steps li,.blog-checklist li{padding-left:.25rem;margin:.5rem 0}
+.blog-content-unavailable{color:#66758a;font-style:italic}

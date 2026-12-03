@@ -84,7 +84,7 @@ export function QuickArticleDialog({ repository, labels, initialView, onClose, o
     try {
       fields = parseQuickArticleJson(json);
     } catch (reason) {
-      setError(labels.quickJsonError);
+      setError(reason instanceof Error ? `${labels.quickJsonError}: ${reason.message}` : labels.quickJsonError);
       return;
     }
     if (file && !coverAlt.trim()) {

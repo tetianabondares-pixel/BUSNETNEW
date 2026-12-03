@@ -193,11 +193,14 @@ test("structured data cannot break out of its script tag", async () => {
   assert.match(response.body, /"@type":"WebSite"/);
 });
 
-test("unsafe links and storage failures do not produce successful HTML", async () => {
+test("unsafe links render unavailable content and storage failures return 503", async () => {
   for (const href of ["javascript:alert(1)", "/\\example.com"]) {
     const invalid = { ...article, content: [{ type: "paragraph", runs: [{ text: "link", href }] }] };
     const route = createBlogHandler({ ...repository, async findByPath() { return { kind: "article", article: invalid }; } });
-    assert.equal((await request({ kind: "article", locale: "uk", slug: "travel" }, route)).statusCode, 503);
+    const response = await request({ kind: "article", locale: "uk", slug: "travel" }, route);
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /Частина статті тимчасово недоступна/);
+    assert.doesNotMatch(response.body, /javascript:|example\.com/);
   }
   const broken = createBlogHandler({ ...repository, async listPublications() { throw new Error("storage unavailable"); } });
   assert.equal((await request({ kind: "sitemap" }, broken)).statusCode, 503);

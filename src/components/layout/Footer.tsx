@@ -51,7 +51,7 @@ export function Footer() {
     : i18n.language?.toLowerCase().startsWith("it")
       ? "it"
       : "uk";
-  const legalPath = (page: "privacy" | "cookies") =>
+  const legalPath = (page: "privacy" | "cookies" | "terms") =>
     blogLocale === "uk" ? `/${page}` : `/${blogLocale}/${page}`;
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.matchMedia(MOBILE_BREAKPOINT).matches,
@@ -144,9 +144,8 @@ export function Footer() {
         <div className="site-footer__bottom">
           <p className="site-footer__copyright">{t("footer.rights", { year: new Date().getFullYear() })}</p>
           <nav className="site-footer__legal" aria-label={t("footer.legalLabel")}>
-            <a href="/#faq">{t("footer.legal.offer")}</a>
+            <Link to={legalPath("terms")}>{t("footer.legal.terms")}</Link>
             <Link to={legalPath("privacy")}>{t("footer.legal.privacy")}</Link>
-            <a href="/#faq">{t("footer.legal.refunds")}</a>
             <Link to={legalPath("cookies")}>{t("footer.legal.cookiePolicy")}</Link>
             <button type="button" onClick={() => window.busnetMarketing?.openSettings()}>
               {t("footer.legal.cookies")}

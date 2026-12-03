@@ -1,4 +1,5 @@
 import { linkUrl, origin } from "./public-render.mjs";
+import { normalizeContentBlock } from "./content-blocks.mjs";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash = /^[0-9a-f]{64}$/;
@@ -51,6 +52,15 @@ export function materializePublicationContent(blocks, verifiedMedia) {
     if (block.type === "separator") return { type: "separator" };
     if (block.type === "list" && typeof block.ordered === "boolean" && Array.isArray(block.items)) {
       return { type: "list", ordered: block.ordered, items: block.items.map(textRuns) };
+    }
+    if (["table", "callout", "faq", "steps", "checklist", "highlight"].includes(block.type)) {
+      const normalized = normalizeContentBlock(block, 0);
+      const base = { type: normalized.type, schemaVersion: 2 };
+      if (normalized.type === "table") return { ...base, headers: normalized.headers.map(textRuns), rows: normalized.rows.map((row) => row.map(textRuns)) };
+      if (normalized.type === "faq") return { ...base, items: normalized.items.map((item) => ({ question: textRuns(item.question), answer: textRuns(item.answer) })) };
+      if (normalized.type === "steps" || normalized.type === "checklist") return { ...base, items: normalized.items.map(textRuns) };
+      if (normalized.type === "callout") return { ...base, variant: normalized.variant, runs: textRuns(normalized.runs) };
+      if (normalized.type === "highlight") return { ...base, runs: textRuns(normalized.runs) };
     }
     if (block.type === "image" && typeof block.alt === "string" && block.alt.trim() &&
         typeof block.caption === "string") {

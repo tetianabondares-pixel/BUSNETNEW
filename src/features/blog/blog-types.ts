@@ -14,6 +14,11 @@ export type BlogBlock = { id: string } & (
   | { type: "list"; ordered: boolean; items: TextRun[][] }
   | { type: "image"; mediaId: string; alt: string; caption: string }
   | { type: "separator" }
+  | { type: "table"; schemaVersion: 2; headers: TextRun[][]; rows: TextRun[][][] }
+  | { type: "callout"; schemaVersion: 2; variant: "info" | "warning" | "tip"; runs: TextRun[] }
+  | { type: "faq"; schemaVersion: 2; items: { question: TextRun[]; answer: TextRun[] }[] }
+  | { type: "steps" | "checklist"; schemaVersion: 2; items: TextRun[][] }
+  | { type: "highlight"; schemaVersion: 2; runs: TextRun[] }
 );
 
 export type BlogSeo = {

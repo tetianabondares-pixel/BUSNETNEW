@@ -16,6 +16,25 @@ export type BlogBlocksLabels = {
   numberedList: string;
   image: string;
   separator: string;
+  table: string;
+  callout: string;
+  faq: string;
+  steps: string;
+  checklist: string;
+  highlight: string;
+  header: string;
+  row: string;
+  column: string;
+  addRow: string;
+  removeRow: string;
+  addColumn: string;
+  removeColumn: string;
+  question: string;
+  answer: string;
+  variant: string;
+  info: string;
+  warning: string;
+  tip: string;
   moveUp: string;
   moveDown: string;
   duplicate: string;
@@ -47,10 +66,10 @@ type Props = {
   disabled?: boolean;
 };
 
-type BlockKind = "paragraph" | "heading2" | "heading3" | "quote" | "bulletList" | "numberedList" | "separator";
+type BlockKind = "paragraph" | "heading2" | "heading3" | "quote" | "bulletList" | "numberedList" | "separator" | "table" | "callout" | "faq" | "steps" | "checklist" | "highlight";
 
 function isBlockKind(value: string): value is BlockKind {
-  return ["paragraph", "heading2", "heading3", "quote", "bulletList", "numberedList", "separator"].includes(value);
+  return ["paragraph", "heading2", "heading3", "quote", "bulletList", "numberedList", "separator", "table", "callout", "faq", "steps", "checklist", "highlight"].includes(value);
 }
 
 function makeBlock(kind: BlockKind): BlogBlock {
@@ -62,6 +81,11 @@ function makeBlock(kind: BlockKind): BlogBlock {
     return { id, type: "list", ordered: kind === "numberedList", items: [[]] };
   }
   if (kind === "separator") return { id, type: "separator" };
+  if (kind === "table") return { id, type: "table", schemaVersion: 2, headers: [[]], rows: [[[]]] };
+  if (kind === "faq") return { id, type: "faq", schemaVersion: 2, items: [{ question: [], answer: [] }] };
+  if (kind === "steps" || kind === "checklist") return { id, type: kind, schemaVersion: 2, items: [[]] };
+  if (kind === "callout") return { id, type: "callout", schemaVersion: 2, variant: "info", runs: [] };
+  if (kind === "highlight") return { id, type: "highlight", schemaVersion: 2, runs: [] };
   return { id, type: kind, runs: [] };
 }
 
@@ -110,7 +134,7 @@ export function BlogBlocksEditor({
   };
 
   const changeRuns = (id: string, runs: TextRun[]) => edit(id, (block) =>
-    block.type === "paragraph" || block.type === "heading" || block.type === "quote"
+    block.type === "paragraph" || block.type === "heading" || block.type === "quote" || block.type === "callout" || block.type === "highlight"
       ? { ...block, runs }
       : block);
 
@@ -212,6 +236,12 @@ export function BlogBlocksEditor({
           { value: "numberedList", label: labels.numberedList },
           { value: "image", label: labels.image },
           { value: "separator", label: labels.separator },
+          { value: "table", label: labels.table },
+          { value: "callout", label: labels.callout },
+          { value: "faq", label: labels.faq },
+          { value: "steps", label: labels.steps },
+          { value: "checklist", label: labels.checklist },
+          { value: "highlight", label: labels.highlight },
         ]}
         onChange={(kind) => {
           if (kind === "image") pickImage(after);
@@ -261,29 +291,87 @@ export function BlogBlocksEditor({
               disabled={readOnly}
             />
           )}
-          {(block.type === "heading" || block.type === "quote") && (
+          {(block.type === "heading" || block.type === "quote" || block.type === "callout" || block.type === "highlight") && (
             <RichTextField value={block.runs} onChange={(runs) => changeRuns(block.id, runs)} labels={labels.richText} disabled={readOnly} />
           )}
-          {block.type === "list" && (
+          {block.type === "callout" && <label>{labels.variant}
+            <select value={block.variant} disabled={readOnly} onChange={(event) => {
+              const variant = event.target.value;
+              if (variant === "info" || variant === "warning" || variant === "tip") edit(block.id, (currentBlock) =>
+                currentBlock.type === "callout" ? { ...currentBlock, variant } : currentBlock);
+            }}>
+              <option value="info">{labels.info}</option><option value="warning">{labels.warning}</option><option value="tip">{labels.tip}</option>
+            </select>
+          </label>}
+          {(block.type === "list" || block.type === "steps" || block.type === "checklist") && (
             <div className="blog-blocks__list">
               {block.items.map((item, itemIndex) => (
                 <div className="blog-blocks__list-item" key={`${itemIndex}-${listRevisions[block.id] ?? 0}`}>
                   <RichTextField value={item} labels={labels.richText} disabled={readOnly} onChange={(runs) => edit(block.id, (currentBlock) =>
-                    currentBlock.type === "list"
+                    currentBlock.type === "list" || currentBlock.type === "steps" || currentBlock.type === "checklist"
                       ? { ...currentBlock, items: currentBlock.items.map((entry, currentIndex) => currentIndex === itemIndex ? runs : entry) }
                       : currentBlock)} />
                   <button type="button" disabled={readOnly} onClick={() => {
                     setListRevisions((revisions) => ({ ...revisions, [block.id]: (revisions[block.id] ?? 0) + 1 }));
-                    edit(block.id, (currentBlock) => currentBlock.type === "list"
+                    edit(block.id, (currentBlock) => currentBlock.type === "list" || currentBlock.type === "steps" || currentBlock.type === "checklist"
                       ? { ...currentBlock, items: currentBlock.items.filter((_entry, currentIndex) => currentIndex !== itemIndex) }
                       : currentBlock);
                   }}>{labels.removeListItem}</button>
                 </div>
               ))}
               <button type="button" disabled={readOnly} onClick={() => edit(block.id, (currentBlock) =>
-                currentBlock.type === "list" ? { ...currentBlock, items: [...currentBlock.items, []] } : currentBlock)}>{labels.addListItem}</button>
+                currentBlock.type === "list" || currentBlock.type === "steps" || currentBlock.type === "checklist"
+                  ? { ...currentBlock, items: [...currentBlock.items, []] } : currentBlock)}>{labels.addListItem}</button>
             </div>
           )}
+          {block.type === "faq" && <div className="blog-blocks__list">
+            {block.items.map((item, itemIndex) => <div key={`${itemIndex}-${listRevisions[block.id] ?? 0}`}>
+              {(["question", "answer"] as const).map((field) => <div key={field}>
+                <span>{labels[field]} {itemIndex + 1}</span>
+                <RichTextField value={item[field]} labels={{ ...labels.richText, label: `${labels[field]} ${itemIndex + 1}` }} disabled={readOnly}
+                  onChange={(runs) => edit(block.id, (currentBlock) => currentBlock.type === "faq"
+                    ? { ...currentBlock, items: currentBlock.items.map((entry, i) => i === itemIndex ? { ...entry, [field]: runs } : entry) } : currentBlock)} />
+              </div>)}
+              <button type="button" disabled={readOnly} onClick={() => {
+                setListRevisions((revisions) => ({ ...revisions, [block.id]: (revisions[block.id] ?? 0) + 1 }));
+                edit(block.id, (currentBlock) => currentBlock.type === "faq"
+                  ? { ...currentBlock, items: currentBlock.items.filter((_item, i) => i !== itemIndex) } : currentBlock);
+              }}>{labels.removeListItem}</button>
+            </div>)}
+            <button type="button" disabled={readOnly} onClick={() => edit(block.id, (currentBlock) =>
+              currentBlock.type === "faq" ? { ...currentBlock, items: [...currentBlock.items, { question: [], answer: [] }] } : currentBlock)}>{labels.addListItem}</button>
+          </div>}
+          {block.type === "table" && <div className="blog-blocks__list">
+            {block.headers.map((header, column) => <div key={`header-${column}-${listRevisions[block.id] ?? 0}`}>
+              <span>{labels.header} {column + 1}</span>
+              <RichTextField value={header} labels={{ ...labels.richText, label: `${labels.header} ${column + 1}` }} disabled={readOnly}
+                onChange={(runs) => edit(block.id, (currentBlock) => currentBlock.type === "table"
+                  ? { ...currentBlock, headers: currentBlock.headers.map((cell, i) => i === column ? runs : cell) } : currentBlock)} />
+              <button type="button" disabled={readOnly || block.headers.length <= 1} onClick={() => {
+                setListRevisions((revisions) => ({ ...revisions, [block.id]: (revisions[block.id] ?? 0) + 1 }));
+                edit(block.id, (currentBlock) => currentBlock.type === "table" ? { ...currentBlock,
+                  headers: currentBlock.headers.filter((_cell, i) => i !== column),
+                  rows: currentBlock.rows.map((row) => row.filter((_cell, i) => i !== column)) } : currentBlock);
+              }}>{labels.removeColumn} {column + 1}</button>
+            </div>)}
+            <button type="button" disabled={readOnly} onClick={() => edit(block.id, (currentBlock) => currentBlock.type === "table"
+              ? { ...currentBlock, headers: [...currentBlock.headers, []], rows: currentBlock.rows.map((row) => [...row, []]) } : currentBlock)}>{labels.addColumn}</button>
+            {block.rows.map((row, rowIndex) => <div key={`row-${rowIndex}-${listRevisions[block.id] ?? 0}`}>
+              {row.map((cell, column) => <div key={column}>
+                <span>{labels.row} {rowIndex + 1}, {labels.column} {column + 1}</span>
+                <RichTextField value={cell} labels={{ ...labels.richText, label: `${labels.row} ${rowIndex + 1}, ${labels.column} ${column + 1}` }} disabled={readOnly}
+                  onChange={(runs) => edit(block.id, (currentBlock) => currentBlock.type === "table" ? { ...currentBlock,
+                    rows: currentBlock.rows.map((entry, i) => i === rowIndex ? entry.map((value, j) => j === column ? runs : value) : entry) } : currentBlock)} />
+              </div>)}
+              <button type="button" disabled={readOnly} onClick={() => {
+                setListRevisions((revisions) => ({ ...revisions, [block.id]: (revisions[block.id] ?? 0) + 1 }));
+                edit(block.id, (currentBlock) => currentBlock.type === "table"
+                  ? { ...currentBlock, rows: currentBlock.rows.filter((_row, i) => i !== rowIndex) } : currentBlock);
+              }}>{labels.removeRow} {rowIndex + 1}</button>
+            </div>)}
+            <button type="button" disabled={readOnly} onClick={() => edit(block.id, (currentBlock) => currentBlock.type === "table"
+              ? { ...currentBlock, rows: [...currentBlock.rows, currentBlock.headers.map(() => [])] } : currentBlock)}>{labels.addRow}</button>
+          </div>}
           {block.type === "image" && (
             <div className="blog-blocks__image">
               {uploadedPreviews[block.mediaId] || mediaPreviews[block.mediaId]

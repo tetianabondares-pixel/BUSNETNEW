@@ -5,7 +5,7 @@
 - Optional browser tracking is disabled until the privacy-policy page and consent-policy version are configured and the visitor opts in. The privacy notice is served by this app at `/privacy`.
 - The consent banner offers accept, reject, and granular settings without blocking access to the site. Closing it is equivalent to rejecting optional tracking; the stored choice is requested again after six months or when its configured notice version changes.
 - The banner links to the localized cookie notice. Cookie settings remain available in the footer so visitors can change or withdraw consent.
-- The privacy and cookie pages are localized drafts at `/privacy`, `/en/privacy`, `/it/privacy`, `/cookies`, `/en/cookies`, and `/it/cookies`; they are not approved legal notices.
+- Localized privacy, cookie, and booking-terms copy is presented without draft banners. This implementation change is not an independent legal review; confirm controller details, legal bases, international transfers, consent wording, and retention requirements before production release.
 - Analytics sessions and funnel events are stored in `marketing_sessions` and `marketing_events`; passenger contact fields are not included.
 - Visitor totals and alerts cover only anonymous sessions that accepted analytics cookies. BUSNET does not identify a visitor, and no visit is recorded when analytics consent is declined.
 - Admins can enable browser notifications in Marketing Center for new consented sessions. Notifications require the admin page to be open; push delivery while it is closed is not configured.
@@ -30,7 +30,9 @@ Only public IDs, the Supabase URL, and the publishable/anon key belong in the we
 
 The Edge Function validates the caller's `apikey` against `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`. If local, preview, or additional production origins are needed, explicitly add them to the origin allowlist in `supabase/functions/marketing-events/index.ts`.
 
-Google tags load only through GTM after analytics consent. There is no direct `gtag.js` fallback, preventing duplicate/parallel GA4 configurations. In GTM, configure the GA4 Google tag with the Measurement ID, turn off automatic page views, and use the explicit BUSNET `page_view` dataLayer event to avoid history-change duplicates. Add GA4 event tags for the approved event allowlist and require the appropriate consent state. Preview and validate the container before publishing it.
+Google tags load only through GTM after analytics consent. There is no direct `gtag.js` fallback, preventing duplicate/parallel GA4 configurations. GTM container `GTM-K5SQ7KJR` for `www.busnetua.it` has active published version 2 (`BUSNET GA4 - consent-gated events`), with the Google tag for `G-L9J3EKC18Y`, explicit `page_view` and funnel-event tags, and two custom-event triggers. Automatic page views are disabled on the Google tag; all six automatic event types and user-provided-data collection are disabled in the container. The funnel trigger includes search and booking-flow events; cancellations and payment confirmations are not forwarded to GA4.
+
+Vercel Production now has `VITE_GTM_ID=GTM-K5SQ7KJR` and `VITE_CONSENT_POLICY_VERSION=policy-v1`. These values require a new production deployment before taking effect; the current production deployment is stale and no live GA4 data has yet been confirmed. Change the consent version whenever the wording or processing purpose changes, and deploy only after reviewing the intended production commit and consent/privacy requirements.
 
 The BUSNET dashboard currently reports first-party consented sessions and business booking totals. GA4-only metrics such as users, sessions, new users, country, and Google-attributed traffic remain available in GA4 itself; they are not yet imported into the BUSNET dashboard. Bringing them into the dashboard requires a separate server-side GA4 Data API integration and protected Google credentials.
 
@@ -53,7 +55,7 @@ Client-submitted events cannot create `booking_created`, `booking_cancelled`, or
 
 ## Deployment and privacy gates
 
-1. Complete and legally review the privacy/cookie drafts, confirm the canonical host, controller details, consent wording/version, and retention periods. The current 30-day expiry is provisional and is not an approved policy.
+1. Confirm the canonical host, controller details, legal bases and international transfers, consent wording/version, and retention periods before production release. The current 30-day analytics expiry is provisional and is not an approved policy.
 2. Before production, add automated cleanup for expired analytics rows and verify the retention behavior; expiry timestamps alone do not delete records until a cleanup/report operation runs.
 3. Back up the production database, review and apply the additive migration, then deploy the Edge Function and web build. Do not deploy the code before the migration because booking writes use the new nullable `marketing_session_id` column.
 4. Configure Meta CAPI and campaign-spend/Search Console integrations only after the required server-side credentials, access scopes, and data sources are approved. Do not send passenger email, phone, or booking identifiers to ad platforms.

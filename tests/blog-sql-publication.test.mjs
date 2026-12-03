@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { parseQuickArticleJson } from "../src/features/blog/quick-article.mjs";
+import { renderArticle } from "../src/features/blog/public-render.mjs";
 
 const actor = "123e4567-e89b-12d3-a456-426614174099";
 const post = "123e4567-e89b-12d3-a456-426614174000";
@@ -30,7 +32,13 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
       "20261130182000_blog_publish_translation_validated.sql",
       "20261130181400_blog_remove_translation_rpc.sql",
       "20261130182200_blog_duplicate_verified_media.sql",
+      "20261203121132_blog_structured_blocks_v2.sql",
     ]) await db.exec(await readFile(new URL(file, migrations), "utf8"));
+    const adminRpc = await readFile(new URL("20261130170100_blog_rls_rpc.sql", migrations), "utf8");
+    const createStart = adminRpc.indexOf("create function public.blog_create_post(");
+    const saveEnd = adminRpc.indexOf("create function public.blog_add_translation(", createStart);
+    assert.ok(createStart >= 0 && saveEnd > createStart);
+    await db.exec(adminRpc.slice(createStart, saveEnd));
 
     const content = [
       { type: "image", mediaId: media, alt: "Bus", caption: "Route" },
@@ -65,6 +73,35 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
 
     const publish = async (id = post, expected = null) =>
       db.query("select public.blog_publish_translation($1,'uk',$2::jsonb) result", [id, JSON.stringify(expected ?? await revision(id))]);
+    const formats = [
+      [{ type: "paragraph", text: "Information" }],
+      [{ type: "steps", items: ["Step"] }, { type: "callout", variant: "tip", text: "Tip" }],
+      [{ type: "table", headers: ["Option"], rows: [["A"]] }],
+      [{ type: "faq", items: [{ question: "Q?", answer: "A" }] }],
+      [{ type: "checklist", items: ["Check"] }, { type: "list", ordered: false, items: ["Recommendation"] }],
+      [{ type: "heading", level: 2, text: "Analysis" }, { type: "heading", level: 3, text: "Detail" }, { type: "highlight", text: "Finding" }],
+    ];
+    for (const [index, blocks] of formats.entries()) {
+      const created = await db.query("select public.blog_create_post('uk') result");
+      const id = created.rows[0].result.postId;
+      const initial = await revision(id);
+      const fields = parseQuickArticleJson(JSON.stringify({
+        schemaVersion: 2, title: "Test", excerpt: "Summary", slug: `fixture-${index}`, content: blocks,
+      }));
+      const draft = { ...fields, translationId: initial.translationId, coverId: null, coverAlt: "" };
+      const saved = await db.query("select public.blog_save_draft($1,'uk',$2,$3::jsonb) result",
+        [id, initial.draftVersion, JSON.stringify(draft)]);
+      assert.equal(saved.rows[0].result.kind, "saved");
+      assert.deepEqual(saved.rows[0].result.draft.content, fields.content);
+      const edited = { ...saved.rows[0].result.draft, title: "Edited" };
+      const resaved = await db.query("select public.blog_save_draft($1,'uk',$2,$3::jsonb) result",
+        [id, edited.version, JSON.stringify(edited)]);
+      assert.equal(resaved.rows[0].result.draft.title, "Edited");
+      await publish(id);
+      const visible = await db.query("select public.blog_public_get('uk',$1) result", [fields.slug]);
+      assert.deepEqual(visible.rows[0].result.article.content.map((block) => block.type), blocks.map((block) => block.type));
+      assert.match(renderArticle(visible.rows[0].result.article, []), /<h1>Edited<\/h1>/);
+    }
     let result = await publish();
     assert.equal(result.rows[0].result.kind, "published");
     result = await db.query("select public.blog_public_get('uk','old-url') result");
@@ -72,6 +109,56 @@ test("publication uses the real schema, preserves routes and rolls back invalid 
     assert.equal(result.rows[0].result.article.cover.alt, "Bus cover");
     result = await db.query("select taxonomy from public.blog_publications where post_id=$1", [post]);
     assert.deepEqual(result.rows[0].taxonomy, [{ categories: ["category"], tags: ["tag"] }]);
+
+    const extended = [
+      { type: "table", schemaVersion: 2, headers: [[{ text: "Option" }]], rows: [[[{ text: "A" }]]] },
+      { type: "callout", schemaVersion: 2, variant: "warning", runs: [{ text: "Note" }] },
+      { type: "faq", schemaVersion: 2, items: [{ question: [{ text: "Q?" }], answer: [{ text: "A" }] }] },
+      { type: "steps", schemaVersion: 2, items: [[{ text: "Step" }]] },
+      { type: "checklist", schemaVersion: 2, items: [[{ text: "Check" }]] },
+      { type: "highlight", schemaVersion: 2, runs: [{ text: "Important" }] },
+    ];
+    for (const block of extended) {
+      const { schemaVersion: _version, ...withoutVersion } = block;
+      await assert.rejects(
+        db.query("select public.blog_public_content($1,'uk',$2::jsonb) result", [post, JSON.stringify([withoutVersion])]),
+        /invalid block schema version/,
+      );
+    }
+    for (const block of [
+      { type: "paragraph", runs: [] },
+      { type: "heading", level: 2, runs: [{ text: " " }] },
+      { type: "quote", runs: [] },
+      { type: "list", ordered: false, items: [[]] },
+    ]) {
+      await assert.rejects(
+        db.query("select public.blog_public_content($1,'uk',$2::jsonb) result", [post, JSON.stringify([block])]),
+        /invalid block text/,
+      );
+    }
+    await db.query("update public.blog_translations set content=$2 where post_id=$1", [post, JSON.stringify(extended)]);
+    await publish();
+    result = await db.query("select public.blog_public_get('uk','old-url') result");
+    assert.deepEqual(result.rows[0].result.article.content.map((block) => block.type), extended.map((block) => block.type));
+    await db.query("update public.blog_translations set content=$2 where post_id=$1", [post, JSON.stringify([
+      extended[0], { type: "steps", schemaVersion: 2, items: [[]] },
+    ])]);
+    await assert.rejects(publish(), /invalid block text/);
+    result = await db.query("select public.blog_public_get('uk','old-url') result");
+    assert.equal(result.rows[0].result.article.content.length, extended.length);
+    await db.query("update public.blog_publications set content=$2 where post_id=$1", [post, JSON.stringify([
+      extended[0], { type: "future", schemaVersion: 3 }, extended[5],
+    ])]);
+    result = await db.query("select public.blog_public_get('uk','old-url') result");
+    assert.deepEqual(result.rows[0].result.article.content.map((block) => block.type), ["table", "unavailable", "highlight"]);
+    await db.query("update public.blog_publications set content=$2 where post_id=$1", [post, JSON.stringify([
+      { type: "paragraph", runs: [] }, { type: "list", ordered: false, items: [] }, extended[5],
+    ])]);
+    result = await db.query("select public.blog_public_get('uk','old-url') result");
+    assert.deepEqual(result.rows[0].result.article.content.map((block) => block.type), ["paragraph", "list", "highlight"]);
+    assert.match(renderArticle(result.rows[0].result.article, []), /<p><\/p>/);
+    await db.query("update public.blog_translations set content=$2 where post_id=$1", [post, JSON.stringify(content)]);
+    await publish();
 
     result = await db.query("select public.blog_duplicate_post($1) result", [post]);
     const copy = result.rows[0].result.postId;

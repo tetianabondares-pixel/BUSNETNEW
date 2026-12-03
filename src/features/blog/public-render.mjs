@@ -1,3 +1,5 @@
+import { ContentBlockError, normalizeContentBlock } from "./content-blocks.mjs";
+
 export const origin = "https://www.busnetua.it";
 const locales = new Set(["uk", "en", "it"]);
 const copy = {
@@ -13,6 +15,7 @@ const copy = {
     feedbackOther: "Інше", feedbackComment: "Коментар (необов’язково)", feedbackSubmit: "Надіслати відгук",
     feedbackBack: "Назад", feedbackSending: "Надсилаємо відгук…", feedbackThanks: "Дякуємо за відгук!",
     feedbackError: "Не вдалося надіслати відгук. Спробуйте ще раз.",
+    blockUnavailable: "Частина статті тимчасово недоступна.",
   },
   en: {
     blog: "Blog", home: "Home", search: "Find a trip", empty: "There are no articles in this language yet.", updated: "Updated",
@@ -26,6 +29,7 @@ const copy = {
     feedbackOther: "Other", feedbackComment: "Comment (optional)", feedbackSubmit: "Send feedback",
     feedbackBack: "Back", feedbackSending: "Sending feedback…", feedbackThanks: "Thank you for your feedback!",
     feedbackError: "Could not send feedback. Please try again.",
+    blockUnavailable: "Part of this article is temporarily unavailable.",
   },
   it: {
     blog: "Blog", home: "Home", search: "Trova un viaggio", empty: "Non ci sono ancora articoli in questa lingua.", updated: "Aggiornato",
@@ -39,6 +43,7 @@ const copy = {
     feedbackOther: "Altro", feedbackComment: "Commento (facoltativo)", feedbackSubmit: "Invia feedback",
     feedbackBack: "Indietro", feedbackSending: "Invio del feedback…", feedbackThanks: "Grazie per il feedback!",
     feedbackError: "Impossibile inviare il feedback. Riprova.",
+    blockUnavailable: "Una parte dell'articolo è temporaneamente indisponibile.",
   },
 };
 
@@ -114,6 +119,20 @@ function articleWordCount(blocks) {
         ? item.reduce((itemCount, run) => itemCount + (typeof run?.text === "string" ? countWords(run.text) : 0), 0)
         : 0), 0);
     }
+    if (block?.type === "callout" || block?.type === "highlight") {
+      return total + (Array.isArray(block.runs) ? block.runs.reduce((count, run) => count + (typeof run?.text === "string" ? countWords(run.text) : 0), 0) : 0);
+    }
+    const countRuns = (items) => Array.isArray(items) ? items.reduce((count, run) => count + (typeof run?.text === "string" ? countWords(run.text) : 0), 0) : 0;
+    if ((block?.type === "steps" || block?.type === "checklist") && Array.isArray(block.items)) {
+      return total + block.items.reduce((count, item) => count + countRuns(item), 0);
+    }
+    if (block?.type === "faq" && Array.isArray(block.items)) {
+      return total + block.items.reduce((count, item) => count + countRuns(item?.question) + countRuns(item?.answer), 0);
+    }
+    if (block?.type === "table" && Array.isArray(block.headers) && Array.isArray(block.rows)) {
+      return total + block.headers.reduce((count, item) => count + countRuns(item), 0)
+        + block.rows.reduce((count, row) => count + (Array.isArray(row) ? row.reduce((sum, item) => sum + countRuns(item), 0) : 0), 0);
+    }
     return total;
   }, 0);
 }
@@ -186,10 +205,22 @@ function runs(items) {
   }).join("");
 }
 
-function content(blocks) {
+function content(blocks, locale) {
   if (!Array.isArray(blocks)) throw new Error("Invalid content");
-  return blocks.map((block) => {
-    if (!block || typeof block !== "object") throw new Error("Invalid block");
+  return blocks.map((block, index) => {
+    if (!block || typeof block !== "object" || Array.isArray(block)) {
+      console.warn("Invalid published blog block", { position: index + 1 });
+      return `<p class="blog-content-unavailable">${escapeHtml(copy[locale].blockUnavailable)}</p>`;
+    }
+    if (block.type !== "image" && block.type !== "unavailable") {
+      try {
+        normalizeContentBlock(block, index, false, true);
+      } catch (reason) {
+        if (!(reason instanceof ContentBlockError)) throw reason;
+        console.warn("Invalid published blog block", { position: index + 1 });
+        return `<p class="blog-content-unavailable">${escapeHtml(copy[locale].blockUnavailable)}</p>`;
+      }
+    }
     if (block.type === "paragraph") return `<p>${runs(block.runs)}</p>`;
     if (block.type === "heading" && (block.level === 2 || block.level === 3)) {
       return `<h${block.level}>${runs(block.runs)}</h${block.level}>`;
@@ -200,6 +231,15 @@ function content(blocks) {
       const tag = block.ordered ? "ol" : "ul";
       return `<${tag}>${block.items.map((item) => `<li>${runs(item)}</li>`).join("")}</${tag}>`;
     }
+    if (block.type === "unavailable") return `<p class="blog-content-unavailable">${escapeHtml(copy[locale].blockUnavailable)}</p>`;
+    if (block.type === "callout") return `<aside class="blog-callout blog-callout--${escapeHtml(block.variant)}"><p>${runs(block.runs)}</p></aside>`;
+    if (block.type === "highlight") return `<p class="blog-highlight">${runs(block.runs)}</p>`;
+    if (block.type === "steps" || block.type === "checklist") {
+      const tag = block.type === "steps" ? "ol" : "ul";
+      return `<${tag} class="blog-${block.type}">${block.items.map((item) => `<li>${runs(item)}</li>`).join("")}</${tag}>`;
+    }
+    if (block.type === "faq") return `<dl class="blog-faq">${block.items.map((item) => `<dt>${runs(item.question)}</dt><dd>${runs(item.answer)}</dd>`).join("")}</dl>`;
+    if (block.type === "table") return `<div class="blog-table" tabindex="0"><table><thead><tr>${block.headers.map((header) => `<th scope="col">${runs(header)}</th>`).join("")}</tr></thead><tbody>${block.rows.map((row) => `<tr>${row.map((cell) => `<td>${runs(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     if (block.type === "image") {
       const caption = block.caption ? `<figcaption>${escapeHtml(block.caption)}</figcaption>` : "";
       return `<figure><img src="${escapeHtml(absoluteUrl(block.url))}" alt="${escapeHtml(text(block.alt, "image alt"))}" loading="lazy">${caption}</figure>`;
@@ -254,7 +294,7 @@ export function renderArticle(article, alternatives) {
     ["other", copy[locale].feedbackOther],
   ].map(([value, label]) => `<label class="blog-feedback__reason"><input type="radio" name="feedback-reason" value="${value}" required> ${escapeHtml(label)}</label>`).join("");
   const feedbackPanel = `<section class="blog-feedback" data-blog-feedback data-feedback-locale="${locale}" data-feedback-slug="${escapeHtml(article.slug)}"><h2>${escapeHtml(copy[locale].feedbackTitle)}</h2><div class="blog-feedback__choices" data-feedback-choices><button type="button" data-feedback-value="true">${escapeHtml(copy[locale].feedbackYes)}</button><button type="button" data-feedback-value="false">${escapeHtml(copy[locale].feedbackNo)}</button></div><form class="blog-feedback__form" data-feedback-form hidden><fieldset><legend>${escapeHtml(copy[locale].feedbackReason)}</legend>${reasons}</fieldset><label class="blog-feedback__comment"><span>${escapeHtml(copy[locale].feedbackComment)}</span><textarea data-feedback-comment maxlength="1000" rows="3"></textarea></label><div class="blog-feedback__actions"><button type="submit">${escapeHtml(copy[locale].feedbackSubmit)}</button><button type="button" data-feedback-back>${escapeHtml(copy[locale].feedbackBack)}</button></div></form><p class="blog-feedback__status" data-feedback-status role="status" aria-live="polite" data-feedback-sending="${escapeHtml(copy[locale].feedbackSending)}" data-feedback-success="${escapeHtml(copy[locale].feedbackThanks)}" data-feedback-error="${escapeHtml(copy[locale].feedbackError)}"></p></section>`;
-  const body = `<article><nav aria-label="Breadcrumb"><a href="/">${copy[locale].home}</a><a href="/blog/${locale}">${copy[locale].blog}</a><span>${escapeHtml(title)}</span></nav><nav aria-label="Languages">${languageNav}</nav><h1>${escapeHtml(title)}</h1><p>${escapeHtml(excerpt)}</p>${author}<p class="blog-article__meta"><time datetime="${published}">${escapeHtml(formatDate(published, locale))}</time> · <span>${escapeHtml(copy[locale].readTime(readingMinutes))}</span></p>${sharePanel()}${cover}${content(article.content)}${feedbackPanel}${sharePanel()}<p><a href="/#trip-search">${copy[locale].search}</a></p></article>`;
+  const body = `<article><nav aria-label="Breadcrumb"><a href="/">${copy[locale].home}</a><a href="/blog/${locale}">${copy[locale].blog}</a><span>${escapeHtml(title)}</span></nav><nav aria-label="Languages">${languageNav}</nav><h1>${escapeHtml(title)}</h1><p>${escapeHtml(excerpt)}</p>${author}<p class="blog-article__meta"><time datetime="${published}">${escapeHtml(formatDate(published, locale))}</time> · <span>${escapeHtml(copy[locale].readTime(readingMinutes))}</span></p>${sharePanel()}${cover}${content(article.content, locale)}${feedbackPanel}${sharePanel()}<p><a href="/#trip-search">${copy[locale].search}</a></p></article>`;
   const breadcrumb = {
     "@type": "BreadcrumbList",
     itemListElement: [
@@ -270,7 +310,7 @@ export function renderArticle(article, alternatives) {
     canonical, alternates: langs, schema: [schema, breadcrumb], body,
     image: article.ogImage || article.cover?.url, imageAlt: article.ogImage ? title : article.cover?.alt || title,
     article: true, publishedAt: published, updatedAt: updated,
-  });
+  }).replace("</head>", '<link rel="stylesheet" href="/blog-content.css"></head>');
 }
 
 export function renderList(locale, articles) {

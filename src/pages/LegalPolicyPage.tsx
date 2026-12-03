@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useTheme } from "@/theme";
 import "./LegalPolicyPage.css";
 
-type PolicyKind = "privacy" | "cookies";
+type PolicyKind = "privacy" | "cookies" | "terms";
 type Locale = "uk" | "en" | "it";
 
 interface PolicySection {
@@ -20,6 +20,7 @@ interface PolicyCopy {
   settingsLabel: string;
   privacyLink: string;
   cookiesLink: string;
+  termsLink: string;
   sections: PolicySection[];
 }
 
@@ -27,98 +28,141 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
   uk: {
     privacy: {
       title: "Політика конфіденційності",
-      description: "Чернетка повідомлення про обробку персональних даних на BUSNET UA.",
-      draftNotice: "ЧЕРНЕТКА. Цей документ не затверджений для публікації: потрібно підтвердити дані оператора, контакти, правові підстави та строки зберігання.",
-      intro: "Тут пояснюється, як BUSNET обробляє дані під час користування сайтом, пошуку рейсів і створення бронювання. Це робочий проєкт, а не остаточне юридичне повідомлення.",
+      description: "Інформація про обробку персональних даних платформою BUSNET.",
+      draftNotice: "",
+      intro: "Ця сторінка пояснює, як BUSNET обробляє дані під час пошуку рейсів, створення бронювання та користування обліковим записом.",
       settingsLabel: "Налаштувати cookies",
       privacyLink: "Конфіденційність",
       cookiesLink: "Політика cookies",
+      termsLink: "Умови бронювання",
       sections: [
         {
           title: "Хто відповідає за дані",
           paragraphs: [
-            "До публікації потрібно перевірити офіційну назву оператора, публічний контакт для запитів щодо приватності та які саме реквізити мають бути відкритими. Особисті номери документів, підпис, банківські реквізити й приватну адресу не додавати, якщо фахівець не підтвердить, що конкретне поле обов’язкове.",
+            "Оператор: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italy. Контакт щодо приватності: ua.infobus@gmail.com. Повна домашня адреса не публікується.",
           ],
         },
         {
           title: "Які дані обробляються",
           paragraphs: [
-            "Для пошуку рейсів і бронювання можуть оброблятися контактні та поїздкові дані, які пасажир вводить у форму, а також інформація, потрібна для виконання бронювання.",
-            "За згодою на аналітику система може обробляти псевдонімізований ідентифікатор сесії, назву події, адресу сторінки, ідентифікатори напрямків, кількість результатів та технічний код помилки. Відстеження не повинно передавати до GA4 ім’я, телефон, email, паспортні дані чи ідентифікатор бронювання.",
+            "Для бронювання BUSNET обробляє ім’я та прізвище пасажира, email і телефон контактної особи, маршрут, дату поїздки, кількість пасажирів і відомості про бронювання. Для облікового запису обробляються дані, потрібні для входу, а також ім’я та телефон профілю. Сайт не запитує паспортні дані або дані банківської картки.",
+            "Для пошуку рейсу AL-TRANS отримує параметри маршруту, дату та кількість пасажирів; контактні дані пасажира цьому пошуковому запиту не передаються.",
           ],
         },
         {
           title: "Мета та правова підстава",
           paragraphs: [
-            "Дані бронювання використовуються для обробки запиту пасажира та організації поїздки. Необов’язкова аналітика запускається лише після відповідної згоди. Власник має остаточно підтвердити правові підстави для кожної мети перед публікацією.",
+            "Дані, необхідні для бронювання, обробляються для дій на запит пасажира до укладення договору та організації поїздки; окремі записи можуть зберігатися для виконання юридичних обов’язків. Перевізник відповідає за виконання поїздки та може обробляти дані згідно зі своєю політикою. BUSNET використовує Google Analytics 4 через Google Tag Manager для необов’язкової статистики відвідувань і воронки бронювання лише після згоди на аналітику. Meta Pixel і рекламне відстеження не ввімкнені; згоду можна відкликати в налаштуваннях cookies.",
           ],
         },
         {
           title: "Оплата",
           paragraphs: [
-            "Наразі BUSNET надає платформу для бронювання квитків і не приймає оплату через сайт та не обробляє платіжні реквізити. Пасажир оплачує поїздку безпосередньо водієві під час посадки. Цей порядок оплати відбувається поза платіжною системою BUSNET.",
+            "BUSNET не приймає оплату за поїздку через сайт і не зберігає дані платіжних карток. Пасажир оплачує перевезення безпосередньо перевізнику/водієві. BUSNET не здійснює повернення оплати за перевезення.",
           ],
         },
         {
           title: "Сервіси та одержувачі",
           paragraphs: [
-            "Дані бронювання можуть передаватися перевізнику в обсязі, необхідному для поїздки. Supabase використовується для зберігання даних BUSNET. Google Tag Manager завантажує налаштовані теги, а GA4 може отримувати дозволені аналітичні події лише після згоди на аналітику. Рекламні інтеграції вмикаються окремо й лише за наявності належної згоди.",
+            "Після створення бронювання оператор вручну передає обраному перевізнику лише необхідні дані: ім’я, телефон, маршрут, дату та кількість пасажирів. Автоматичного передавання даних бронювання перевізнику немає. Дані BUSNET зберігаються в Supabase; основний регіон проєкту — West EU (Ireland). Сайт розміщується через Vercel. Якщо ви дали згоду на аналітику, Google Analytics 4 через Google Tag Manager отримує дані про перегляди публічних сторінок і вибрані події пошуку та бронювання; імена, email і телефони пасажирів до GA4 не передаються.",
           ],
         },
         {
           title: "Строки зберігання",
           paragraphs: [
-            "Для маркетингових записів у технічній документації згадано попередній 30-денний строк, але автоматичне видалення ще не налаштоване. Це не є затвердженим строком. Строки зберігання бронювань і аналітичних даних потрібно визначити та технічно забезпечити до активації відстеження.",
+            "Дані бронювання зберігаються, поки потрібні для обробки бронювання, звернень щодо поїздки та виконання застосовних юридичних обов’язків. Автоматичне видалення бронювань наразі не налаштоване; запити щодо видалення розглядаються вручну з урахуванням обов’язків щодо зберігання.",
           ],
         },
         {
           title: "Ваші права та запити",
           paragraphs: [
-            "Залежно від застосовного законодавства ви можете звернутися щодо доступу, виправлення, видалення або обмеження обробки даних, заперечити проти обробки, відкликати згоду чи подати скаргу до наглядового органу. Контакт для таких запитів має бути підтверджений власником і доданий перед публікацією.",
+            "Ви можете звернутися щодо доступу, виправлення, видалення або обмеження обробки даних, заперечити проти обробки чи відкликати згоду, якщо обробка ґрунтується на згоді. Надсилайте запити на ua.infobus@gmail.com. Ви також можете звернутися до наглядового органу з питань захисту даних.",
           ],
         },
         {
           title: "Міжнародна обробка",
           paragraphs: [
-            "До остаточного затвердження потрібно перевірити країни обробки та договірні гарантії для Google, Supabase і перевізників, а також описати застосовні гарантії міжнародної передачі даних.",
+            "Перевізники можуть бути розташовані в Україні, Італії, Польщі, Німеччині, Чехії та інших країнах ЄС. Тому залежно від обраного маршруту дані можуть передаватися за межі Європейської економічної зони лише в обсязі, необхідному для запитаної поїздки. Google може обробляти аналітичні дані поза ЄЕЗ відповідно до чинних умов Google щодо обробки та міжнародної передачі даних.",
           ],
         },
       ],
     },
     cookies: {
       title: "Політика cookies",
-      description: "Чернетка політики cookies та налаштувань згоди BUSNET UA.",
-      draftNotice: "ЧЕРНЕТКА. Перелік cookies і строки їх дії потрібно звірити з опублікованими тегами GTM перед затвердженням.",
-      intro: "Сайт використовує обов’язкові технології для своєї роботи. Аналітичні та рекламні технології мають запускатися лише відповідно до вашого вибору та застосовних вимог.",
+      description: "Інформація про cookies та локальне сховище сайту BUSNET.",
+      draftNotice: "",
+      intro: "BUSNET використовує необхідне сховище браузера для роботи сайту та збереження вибору користувача.",
       settingsLabel: "Відкрити налаштування згоди",
       privacyLink: "Конфіденційність",
       cookiesLink: "Політика cookies",
+      termsLink: "Умови бронювання",
       sections: [
         {
           title: "Категорії технологій",
           paragraphs: [
-            "Обов’язкові технології потрібні для базових функцій сайту та не вимикаються через маркетингові налаштування.",
-            "Аналітичні технології, зокрема GA4 через Google Tag Manager, призначені для розуміння використання сайту й мають завантажуватися тільки після згоди на аналітику.",
-            "Рекламні технології можуть застосовуватися для вимірювання реклами лише після окремого налаштування та відповідної згоди. Вони не вважаються активними за замовчуванням.",
+            "Для гостьового бронювання сайт використовує localStorage, щоб зберегти номер бронювання, claim-токен і контактні дані для подальшого приєднання бронювання до облікового запису.",
+            "Google Analytics 4 через Google Tag Manager використовується лише для необов’язкової аналітики після вашої згоди. Вона вимірює перегляди публічних сторінок і вибрані події пошуку та бронювання; ім’я, email і телефон пасажира до GA4 не передаються. Meta Pixel і рекламне відстеження не ввімкнені.",
           ],
         },
         {
           title: "Як працює згода",
           paragraphs: [
-            "Ви можете прийняти всі необов’язкові категорії, відхилити їх або налаштувати окремо. Вибір зберігається разом із версією повідомлення про згоду. Ви можете змінити його пізніше кнопкою налаштувань cookies у нижній частині сайту.",
-            "У поточній реалізації завантаження Google Tag Manager додатково заблоковане, доки не налаштовані версія згоди та доступні параметри consent endpoint. Тому наявність ID контейнера сама по собі не означає, що відстеження активне.",
+            "Google Tag Manager і теги Google Analytics 4 завантажуються лише після згоди на аналітику. Якщо ви відхиляєте або відкликаєте згоду, BUSNET не надсилає подальші аналітичні події. Рекламне відстеження через Meta Pixel не ввімкнене.",
+            "Вибір згоди зберігається до шести місяців або до зміни версії цієї політики. Ви можете змінити чи відкликати його в налаштуваннях cookies у футері сайту.",
           ],
         },
         {
           title: "Назви та строки дії",
           paragraphs: [
-            "Точні назви cookies, локальних записів і строки їх дії залежать від фінальної конфігурації GTM та постачальників. Їх потрібно перевірити в режимі попереднього перегляду контейнера й додати до цього документа перед публікацією. Необов’язкові cookies не повинні встановлюватися до згоди.",
+            "Запис гостьового бронювання видаляється з браузера після успішного приєднання бронювання до облікового запису; якщо цього не відбулося, він може залишатися до очищення сховища браузера.",
           ],
         },
         {
           title: "Зміна вибору",
           paragraphs: [
-            "Ви можете відкликати або змінити згоду в будь-який час через «Налаштування cookies» у футері. Відкликання не впливає на законність обробки, що відбулася до відкликання.",
+            "Ви можете змінити або відкликати згоду в будь-який час через налаштування cookies у футері сайту.",
+          ],
+        },
+      ],
+    },
+    terms: {
+      title: "Умови використання та бронювання",
+      description: "Основні умови користування платформою BUSNET і бронювання поїздок.",
+      draftNotice: "",
+      intro: "BUSNET допомагає знаходити рейси та надсилати запити на бронювання. Перевезення виконує обраний перевізник.",
+      settingsLabel: "Налаштувати cookies",
+      privacyLink: "Конфіденційність",
+      cookiesLink: "Політика cookies",
+      termsLink: "Умови бронювання",
+      sections: [
+        {
+          title: "Оператор і контакти",
+          paragraphs: [
+            "Оператор: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italy. Контакт: ua.infobus@gmail.com.",
+          ],
+        },
+        {
+          title: "Роль BUSNET і бронювання",
+          paragraphs: [
+            "BUSNET є платформою пошуку та бронювання і не є перевізником. Після надсилання форми BUSNET створює запис бронювання, а оператор вручну передає необхідні дані обраному перевізнику. Перевезення надає перевізник; умови поїздки та її фактичне підтвердження залежать від перевізника.",
+          ],
+        },
+        {
+          title: "Оплата",
+          paragraphs: [
+            "BUSNET не приймає оплату за перевезення через сайт і не зберігає карткові дані. Пасажир оплачує поїздку безпосередньо перевізнику/водієві згідно з умовами перевізника.",
+          ],
+        },
+        {
+          title: "Зміни, скасування та повернення",
+          paragraphs: [
+            "Перевізник відповідає за виконання поїздки та встановлені ним правила зміни або скасування. BUSNET не повертає кошти за перевезення, які не приймав. Щоб повідомити про зміну або скасування, зверніться до BUSNET за адресою ua.infobus@gmail.com; звернення за потреби передається перевізнику.",
+          ],
+        },
+        {
+          title: "Контакт",
+          paragraphs: [
+            "З питаннями щодо бронювання або цих умов звертайтеся на ua.infobus@gmail.com.",
           ],
         },
       ],
@@ -127,98 +171,141 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
   en: {
     privacy: {
       title: "Privacy policy",
-      description: "Draft notice about personal data processing on BUSNET UA.",
-      draftNotice: "DRAFT. This notice is not approved for publication. The controller details, contact, legal bases, and retention periods must be confirmed.",
-      intro: "This page explains how BUSNET processes data when you use the website, search for trips, or create a booking. It is a working draft, not a final legal notice.",
+      description: "Information about personal data processing by the BUSNET platform.",
+      draftNotice: "",
+      intro: "This page explains how BUSNET processes data when you search for trips, create a booking, or use an account.",
       settingsLabel: "Manage cookies",
       privacyLink: "Privacy policy",
       cookiesLink: "Cookie policy",
+      termsLink: "Booking terms",
       sections: [
         {
-          title: "Who is responsible",
+          title: "Controller and contact",
           paragraphs: [
-            "Before publication, the operator's official business name, public privacy contact, and the exact details that must be disclosed need verification. Do not add personal ID numbers, signatures, bank details, or a private address unless an adviser confirms that a specific field is mandatory.",
+            "Operator: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italy. Privacy contact: ua.infobus@gmail.com. The full residential address is not published.",
           ],
         },
         {
           title: "Data processed",
           paragraphs: [
-            "To search for trips and create bookings, BUSNET may process the contact and travel details entered by a passenger and the information needed to handle the booking.",
-            "With analytics consent, the system may process a pseudonymous session identifier, event name, page path, route identifiers, result count, and a technical error code. Passenger names, phone numbers, email addresses, passport details, and booking identifiers must not be sent to GA4.",
+            "For a booking, BUSNET processes the passenger's first and last name, the contact person's email and phone number, route, travel date, passenger count, and booking details. For an account, it processes login details and the name and phone number in the profile. The website does not request passport details or payment-card data.",
+            "To search for trips, AL-TRANS receives route, travel-date, and passenger-count parameters. Passenger contact details are not included in that search request.",
           ],
         },
         {
           title: "Purposes and legal bases",
           paragraphs: [
-            "Booking data is used to handle a passenger's request and arrange travel. Optional analytics runs only after the relevant consent. The owner must confirm the legal basis for each purpose before publication.",
+            "Data needed for a booking is processed to take steps at the passenger's request before a contract and to arrange the trip; certain records may be retained to meet legal obligations. The carrier is responsible for operating the trip and may process data under its own privacy notice. BUSNET uses Google Analytics 4 through Google Tag Manager for optional visit and booking-funnel statistics only after analytics consent. Meta Pixel and advertising tracking are not enabled; consent can be withdrawn in cookie settings.",
           ],
         },
         {
           title: "Payments",
           paragraphs: [
-            "BUSNET currently provides a ticket-booking platform and does not collect payment through the website or process payment details. Passengers pay the driver directly when boarding. This payment takes place outside BUSNET's payment systems.",
+            "BUSNET does not collect transport payments through the website or store payment-card details. Passengers pay the carrier/driver directly. BUSNET does not issue refunds for transport payments.",
           ],
         },
         {
           title: "Services and recipients",
           paragraphs: [
-            "Booking information may be shared with a carrier to the extent needed for the trip. Supabase is used to store BUSNET data. Google Tag Manager loads configured tags, and GA4 may receive permitted analytics events only after analytics consent. Advertising integrations are enabled separately and only with the appropriate consent.",
+            "After a booking is created, the operator manually provides the selected carrier with only the information needed for the trip: passenger name, phone, route, travel date, and passenger count. Booking data is not automatically sent to the carrier. BUSNET data is stored using Supabase; the project's main region is West EU (Ireland). The website is hosted through Vercel. If you consent to analytics, Google Analytics 4 through Google Tag Manager receives public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4.",
           ],
         },
         {
           title: "Retention",
           paragraphs: [
-            "Technical documentation mentions a provisional 30-day period for marketing records, but automated deletion is not configured. This is not an approved retention period. Booking and analytics retention periods must be decided and implemented before tracking is activated.",
+            "Booking data is kept while needed to handle the booking, related enquiries, and applicable legal obligations. Automated deletion of bookings is not currently configured. Erasure requests are handled manually, subject to any applicable retention obligations.",
           ],
         },
         {
           title: "Your rights and requests",
           paragraphs: [
-            "Depending on applicable law, you may request access, correction, erasure, or restriction, object to processing, withdraw consent, or complain to a supervisory authority. The owner must confirm and add a contact for these requests before publication.",
+            "You may request access, rectification, erasure, or restriction, object to processing, and withdraw consent where processing is based on consent. Send requests to ua.infobus@gmail.com. You may also lodge a complaint with a data-protection supervisory authority.",
           ],
         },
         {
           title: "International processing",
           paragraphs: [
-            "Before approval, the countries where Google, Supabase, and carriers process data, their contractual safeguards, and any safeguards for international transfers must be verified and described.",
+            "Selected carriers may be located in Ukraine, Italy, Poland, Germany, Czechia, or other EU countries. Depending on the selected route, necessary booking information may be provided to a carrier outside the European Economic Area. Google may process analytics data outside the EEA under its applicable data-processing and international-transfer terms.",
           ],
         },
       ],
     },
     cookies: {
       title: "Cookie policy",
-      description: "Draft cookie policy and consent settings for BUSNET UA.",
-      draftNotice: "DRAFT. The cookie inventory and lifetimes must be checked against the published GTM tags before approval.",
-      intro: "The website uses essential technologies to operate. Analytics and advertising technologies should run only according to your choices and applicable requirements.",
+      description: "Information about cookies and browser storage used by BUSNET.",
+      draftNotice: "",
+      intro: "BUSNET uses necessary browser storage for website operation and to remember your privacy choices.",
       settingsLabel: "Open consent settings",
       privacyLink: "Privacy policy",
       cookiesLink: "Cookie policy",
+      termsLink: "Booking terms",
       sections: [
         {
           title: "Technology categories",
           paragraphs: [
-            "Essential technologies are needed for basic website functions and cannot be switched off through marketing settings.",
-            "Analytics technologies, including GA4 through Google Tag Manager, are intended to help understand website usage and should load only after analytics consent.",
-            "Advertising technologies may be used for ad measurement only after they are separately configured and the relevant consent is obtained. They are not considered active by default.",
+            "For a guest booking, the website uses localStorage to keep the booking number, claim token, and contact details so the booking can later be linked to an account.",
+            "Google Analytics 4 through Google Tag Manager is used for optional analytics only after your consent. It measures public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4. Meta Pixel and advertising tracking are not enabled.",
           ],
         },
         {
           title: "How consent works",
           paragraphs: [
-            "You can accept all optional categories, reject them, or set your choices individually. Your choice is saved with the consent notice version. You can change it later using the cookie settings control in the site footer.",
-            "In the current implementation, Google Tag Manager is also blocked until a consent version and the required consent endpoint settings are configured. Having a container ID alone does not mean tracking is active.",
+            "Google Tag Manager and Google Analytics 4 tags load only after you consent to analytics. If you reject or withdraw consent, BUSNET does not send further analytics events. Meta Pixel advertising tracking is not enabled.",
+            "Your consent choice is stored for up to six months or until this policy version changes. You can change or withdraw it in the cookie settings in the website footer.",
           ],
         },
         {
           title: "Names and lifetimes",
           paragraphs: [
-            "Exact cookie names, local storage entries, and lifetimes depend on the final GTM and provider configuration. They must be checked in GTM Preview and added here before publication. Optional cookies must not be set before consent.",
+            "For a guest booking, the browser stores the booking number, claim token, and contact details until the booking is successfully linked to an account. If it is not linked, the record may remain until browser storage is cleared.",
           ],
         },
         {
           title: "Changing your choice",
           paragraphs: [
-            "You can withdraw or change consent at any time using “Cookie settings” in the footer. Withdrawal does not affect the lawfulness of processing that took place before it.",
+            "You can change or withdraw your consent at any time using the cookie settings in the website footer.",
+          ],
+        },
+      ],
+    },
+    terms: {
+      title: "Website and booking terms",
+      description: "Main terms for using BUSNET and requesting a trip booking.",
+      draftNotice: "",
+      intro: "BUSNET helps passengers find trips and submit booking requests. The selected carrier operates the transport.",
+      settingsLabel: "Manage cookies",
+      privacyLink: "Privacy policy",
+      cookiesLink: "Cookie policy",
+      termsLink: "Booking terms",
+      sections: [
+        {
+          title: "Operator and contact",
+          paragraphs: [
+            "Operator: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italy. Contact: ua.infobus@gmail.com.",
+          ],
+        },
+        {
+          title: "BUSNET's role and bookings",
+          paragraphs: [
+            "BUSNET is a search and booking platform, not a carrier. When a passenger submits the form, BUSNET creates a booking record and the operator manually provides the necessary details to the selected carrier. The carrier provides the transport; trip terms and final confirmation depend on the carrier.",
+          ],
+        },
+        {
+          title: "Payment",
+          paragraphs: [
+            "BUSNET does not collect transport payments through the website or store card details. The passenger pays the carrier/driver directly under the carrier's terms.",
+          ],
+        },
+        {
+          title: "Changes, cancellations, and refunds",
+          paragraphs: [
+            "The carrier is responsible for operating the trip and setting its change and cancellation rules. BUSNET does not refund transport payments that it did not collect. To report a change or cancellation, contact ua.infobus@gmail.com; where needed, the request will be passed to the carrier.",
+          ],
+        },
+        {
+          title: "Contact",
+          paragraphs: [
+            "For booking questions or these terms, contact ua.infobus@gmail.com.",
           ],
         },
       ],
@@ -227,98 +314,141 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
   it: {
     privacy: {
       title: "Informativa sulla privacy",
-      description: "Bozza dell'informativa sul trattamento dei dati personali su BUSNET UA.",
-      draftNotice: "BOZZA. L'informativa non è approvata per la pubblicazione. Occorre confermare titolare, contatto, basi giuridiche e tempi di conservazione.",
-      intro: "Questa pagina spiega come BUSNET tratta i dati quando utilizzi il sito, cerchi viaggi o crei una prenotazione. È una bozza di lavoro, non un'informativa legale definitiva.",
+      description: "Informazioni sul trattamento dei dati personali da parte della piattaforma BUSNET.",
+      draftNotice: "",
+      intro: "Questa pagina spiega come BUSNET tratta i dati quando cerchi viaggi, crei una prenotazione o utilizzi un account.",
       settingsLabel: "Gestisci i cookie",
       privacyLink: "Privacy",
       cookiesLink: "Informativa sui cookie",
+      termsLink: "Condizioni di prenotazione",
       sections: [
         {
-          title: "Chi è responsabile",
+          title: "Titolare e contatti",
           paragraphs: [
-            "Prima della pubblicazione occorre verificare la denominazione ufficiale dell'operatore, un contatto privacy pubblico e quali dati devono essere divulgati. Non aggiungere numeri di documenti personali, firme, dati bancari o un indirizzo privato, salvo conferma di un professionista che uno specifico dato sia obbligatorio.",
+            "Titolare: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italia. Contatto privacy: ua.infobus@gmail.com. L'indirizzo residenziale completo non è pubblicato.",
           ],
         },
         {
           title: "Dati trattati",
           paragraphs: [
-            "Per cercare viaggi e creare prenotazioni, BUSNET può trattare i dati di contatto e di viaggio inseriti dal passeggero e le informazioni necessarie per gestire la prenotazione.",
-            "Con il consenso alle statistiche, il sistema può trattare un identificativo pseudonimo di sessione, il nome dell'evento, il percorso della pagina, gli identificativi della tratta, il numero di risultati e un codice tecnico di errore. Nome, telefono, email, dati del passaporto e identificativo della prenotazione non devono essere inviati a GA4.",
+            "Per una prenotazione, BUSNET tratta nome e cognome del passeggero, email e telefono della persona di contatto, tratta, data del viaggio, numero di passeggeri e dati della prenotazione. Per un account tratta i dati necessari all'accesso e nome e telefono del profilo. Il sito non richiede dati del passaporto o della carta di pagamento.",
+            "Per cercare i viaggi, AL-TRANS riceve i parametri della tratta, la data e il numero di passeggeri. I dati di contatto del passeggero non sono inclusi nella richiesta di ricerca.",
           ],
         },
         {
           title: "Finalità e basi giuridiche",
           paragraphs: [
-            "I dati della prenotazione sono utilizzati per gestire la richiesta del passeggero e organizzare il viaggio. Le statistiche facoltative vengono avviate solo dopo il relativo consenso. Il titolare deve confermare la base giuridica di ogni finalità prima della pubblicazione.",
+            "I dati necessari alla prenotazione sono trattati per dare seguito alla richiesta del passeggero prima della conclusione del contratto e organizzare il viaggio; alcuni dati possono essere conservati per adempiere agli obblighi di legge. Il vettore è responsabile dell'esecuzione del viaggio e può trattare i dati secondo la propria informativa. BUSNET utilizza Google Analytics 4 tramite Google Tag Manager per statistiche facoltative sulle visite e sul percorso di prenotazione solo dopo il consenso all'analisi. Meta Pixel e il tracciamento pubblicitario non sono attivi; il consenso può essere revocato nelle impostazioni cookie.",
           ],
         },
         {
           title: "Pagamenti",
           paragraphs: [
-            "Attualmente BUSNET offre una piattaforma per prenotare biglietti e non incassa pagamenti tramite il sito né tratta dati di pagamento. Il passeggero paga direttamente l'autista al momento della salita. Questo pagamento avviene al di fuori dei sistemi di pagamento BUSNET.",
+            "BUSNET non incassa pagamenti per il trasporto tramite il sito e non conserva dati delle carte. Il passeggero paga direttamente il vettore/autista. BUSNET non effettua rimborsi per pagamenti del trasporto.",
           ],
         },
         {
           title: "Servizi e destinatari",
           paragraphs: [
-            "Le informazioni della prenotazione possono essere condivise con il vettore nella misura necessaria al viaggio. Supabase è utilizzato per conservare i dati BUSNET. Google Tag Manager carica i tag configurati e GA4 può ricevere eventi statistici consentiti solo dopo il consenso. Le integrazioni pubblicitarie vengono attivate separatamente e solo con il consenso appropriato.",
+            "Dopo la creazione della prenotazione, l'operatore comunica manualmente al vettore scelto solo i dati necessari al viaggio: nome del passeggero, telefono, tratta, data e numero di passeggeri. I dati della prenotazione non vengono inviati automaticamente al vettore. I dati BUSNET sono conservati tramite Supabase; la regione principale del progetto è West EU (Irlanda). Il sito è ospitato tramite Vercel. Se acconsenti all'analisi, Google Analytics 4 tramite Google Tag Manager riceve visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4.",
           ],
         },
         {
           title: "Conservazione",
           paragraphs: [
-            "La documentazione tecnica menziona un periodo provvisorio di 30 giorni per i dati di marketing, ma la cancellazione automatica non è configurata. Non è un periodo approvato. I tempi di conservazione di prenotazioni e dati statistici devono essere definiti e implementati prima di attivare il tracciamento.",
+            "I dati della prenotazione sono conservati finché necessari per gestire la prenotazione, le richieste correlate e gli obblighi di legge applicabili. La cancellazione automatica delle prenotazioni non è attualmente configurata. Le richieste di cancellazione vengono gestite manualmente, nel rispetto degli eventuali obblighi di conservazione.",
           ],
         },
         {
           title: "Diritti e richieste",
           paragraphs: [
-            "A seconda della normativa applicabile, puoi chiedere accesso, rettifica, cancellazione o limitazione, opporti al trattamento, revocare il consenso o presentare un reclamo all'autorità di controllo. Prima della pubblicazione il titolare deve confermare e aggiungere un contatto per queste richieste.",
+            "Puoi chiedere accesso, rettifica, cancellazione o limitazione, opporti al trattamento e revocare il consenso quando il trattamento si basa sul consenso. Invia le richieste a ua.infobus@gmail.com. Puoi inoltre presentare un reclamo all'autorità di controllo per la protezione dei dati.",
           ],
         },
         {
           title: "Trattamento internazionale",
           paragraphs: [
-            "Prima dell'approvazione occorre verificare e descrivere i paesi in cui Google, Supabase e i vettori trattano i dati, le relative garanzie contrattuali e le garanzie per eventuali trasferimenti internazionali.",
+            "I vettori scelti possono trovarsi in Ucraina, Italia, Polonia, Germania, Repubblica Ceca o in altri paesi dell'UE. A seconda della tratta scelta, le informazioni necessarie alla prenotazione possono essere comunicate a un vettore fuori dallo Spazio economico europeo. Google può trattare i dati statistici fuori dal SEE secondo i termini applicabili al trattamento e ai trasferimenti internazionali.",
           ],
         },
       ],
     },
     cookies: {
       title: "Informativa sui cookie",
-      description: "Bozza dell'informativa sui cookie e delle preferenze di consenso BUSNET UA.",
-      draftNotice: "BOZZA. L'elenco dei cookie e la loro durata devono essere verificati rispetto ai tag GTM pubblicati prima dell'approvazione.",
-      intro: "Il sito utilizza tecnologie essenziali per funzionare. Le tecnologie statistiche e pubblicitarie devono essere avviate solo secondo le tue scelte e la normativa applicabile.",
+      description: "Informazioni sui cookie e sull'archiviazione nel browser utilizzati da BUSNET.",
+      draftNotice: "",
+      intro: "BUSNET utilizza l'archiviazione necessaria nel browser per il funzionamento del sito e per ricordare le preferenze privacy.",
       settingsLabel: "Apri le impostazioni del consenso",
       privacyLink: "Privacy",
       cookiesLink: "Informativa sui cookie",
+      termsLink: "Condizioni di prenotazione",
       sections: [
         {
-          title: "Categorie di tecnologie",
+          title: "Tecnologie utilizzate",
           paragraphs: [
-            "Le tecnologie essenziali sono necessarie per le funzioni di base del sito e non possono essere disattivate dalle impostazioni di marketing.",
-            "Le tecnologie statistiche, incluso GA4 tramite Google Tag Manager, servono a comprendere l'uso del sito e dovrebbero caricarsi solo dopo il consenso alle statistiche.",
-            "Le tecnologie pubblicitarie possono essere utilizzate per misurare la pubblicità solo dopo una configurazione separata e il relativo consenso. Non sono considerate attive per impostazione predefinita.",
+            "Per una prenotazione ospite, il sito utilizza localStorage per conservare numero della prenotazione, token di richiesta e dati di contatto, così da collegare successivamente la prenotazione a un account.",
+            "Google Analytics 4 tramite Google Tag Manager viene utilizzato per statistiche facoltative solo dopo il tuo consenso. Misura le visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4. Meta Pixel e il tracciamento pubblicitario non sono attivi.",
           ],
         },
         {
           title: "Come funziona il consenso",
           paragraphs: [
-            "Puoi accettare tutte le categorie facoltative, rifiutarle o scegliere singolarmente. La scelta viene salvata insieme alla versione dell'informativa. Puoi modificarla in seguito tramite il controllo delle impostazioni cookie nel piè di pagina.",
-            "Nell'implementazione attuale, Google Tag Manager resta bloccato finché non sono configurate una versione del consenso e le impostazioni richieste per l'endpoint. La sola presenza dell'ID del container non significa che il tracciamento sia attivo.",
+            "Google Tag Manager e i tag Google Analytics 4 vengono caricati solo dopo il consenso all'analisi. Se rifiuti o revochi il consenso, BUSNET non invia ulteriori eventi statistici. Il tracciamento pubblicitario tramite Meta Pixel non è attivo.",
+            "La scelta del consenso viene conservata fino a sei mesi o fino alla modifica della versione di questa informativa. Puoi modificarla o revocarla nelle impostazioni cookie nel piè di pagina del sito.",
           ],
         },
         {
           title: "Nomi e durata",
           paragraphs: [
-            "I nomi esatti dei cookie, le voci di archiviazione locale e la loro durata dipendono dalla configurazione finale di GTM e dei fornitori. Devono essere verificati con l'anteprima GTM e aggiunti qui prima della pubblicazione. I cookie facoltativi non devono essere installati prima del consenso.",
+            "Per una prenotazione ospite, il browser conserva numero della prenotazione, token di richiesta e dati di contatto finché la prenotazione non viene collegata correttamente a un account. Se il collegamento non avviene, il record può rimanere finché non vengono cancellati i dati del browser.",
           ],
         },
         {
           title: "Modificare la scelta",
           paragraphs: [
-            "Puoi revocare o modificare il consenso in qualsiasi momento tramite “Impostazioni dei cookie” nel piè di pagina. La revoca non pregiudica la liceità del trattamento precedente.",
+            "Puoi modificare o revocare il consenso in qualsiasi momento tramite le impostazioni cookie nel piè di pagina del sito.",
+          ],
+        },
+      ],
+    },
+    terms: {
+      title: "Condizioni del sito e di prenotazione",
+      description: "Condizioni principali per l'utilizzo di BUSNET e la richiesta di prenotazione.",
+      draftNotice: "",
+      intro: "BUSNET aiuta i passeggeri a trovare viaggi e inviare richieste di prenotazione. Il trasporto è effettuato dal vettore scelto.",
+      settingsLabel: "Gestisci i cookie",
+      privacyLink: "Privacy",
+      cookiesLink: "Informativa sui cookie",
+      termsLink: "Condizioni di prenotazione",
+      sections: [
+        {
+          title: "Operatore e contatti",
+          paragraphs: [
+            "Operatore: MAZURYK TETIANA, ditta individuale, Partita IVA 04676900246, Valdagno, Italia. Contatto: ua.infobus@gmail.com.",
+          ],
+        },
+        {
+          title: "Ruolo di BUSNET e prenotazioni",
+          paragraphs: [
+            "BUSNET è una piattaforma di ricerca e prenotazione, non un vettore. Quando il passeggero invia il modulo, BUSNET crea una registrazione della prenotazione e l'operatore comunica manualmente i dati necessari al vettore scelto. Il trasporto è fornito dal vettore; le condizioni del viaggio e la conferma finale dipendono dal vettore.",
+          ],
+        },
+        {
+          title: "Pagamento",
+          paragraphs: [
+            "BUSNET non incassa pagamenti per il trasporto tramite il sito e non conserva dati delle carte. Il passeggero paga direttamente il vettore/autista secondo le condizioni del vettore.",
+          ],
+        },
+        {
+          title: "Modifiche, cancellazioni e rimborsi",
+          paragraphs: [
+            "Il vettore è responsabile dell'esecuzione del viaggio e stabilisce le regole di modifica e cancellazione. BUSNET non rimborsa pagamenti per il trasporto che non ha incassato. Per segnalare una modifica o una cancellazione, scrivi a ua.infobus@gmail.com; se necessario, la richiesta sarà inoltrata al vettore.",
+          ],
+        },
+        {
+          title: "Contatti",
+          paragraphs: [
+            "Per domande sulla prenotazione o sulle presenti condizioni, contatta ua.infobus@gmail.com.",
           ],
         },
       ],
@@ -423,9 +553,11 @@ export function LegalPolicyPage({ kind }: { kind: PolicyKind }) {
 
   return (
     <article className="legal-policy" data-theme={resolved} style={{ color: tokens.colorText }}>
-      <div className="legal-policy__draft" role="alert">
-        <strong>{copy.draftNotice}</strong>
-      </div>
+      {copy.draftNotice && (
+        <div className="legal-policy__draft" role="alert">
+          <strong>{copy.draftNotice}</strong>
+        </div>
+      )}
       <header className="legal-policy__header">
         <h1>{copy.title}</h1>
         <p>{copy.intro}</p>
@@ -445,6 +577,7 @@ export function LegalPolicyPage({ kind }: { kind: PolicyKind }) {
       <nav className="legal-policy__links" aria-label={locale === "uk" ? "Юридичні документи" : "Legal documents"}>
         <Link aria-current={kind === "privacy" ? "page" : undefined} to={privacyPath}>{copy.privacyLink}</Link>
         <Link aria-current={kind === "cookies" ? "page" : undefined} to={cookiesPath}>{copy.cookiesLink}</Link>
+        <Link aria-current={kind === "terms" ? "page" : undefined} to={policyPath(locale, "terms")}>{copy.termsLink}</Link>
         <button
           className="legal-policy__settings"
           onClick={() => window.busnetMarketing?.openSettings()}

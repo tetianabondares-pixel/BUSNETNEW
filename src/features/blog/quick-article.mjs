@@ -1,5 +1,6 @@
+import { ContentBlockError, normalizeContentBlock } from "./content-blocks.mjs";
+
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const allowedTypes = new Set(["paragraph", "heading", "quote", "list", "separator"]);
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -26,37 +27,6 @@ function terms(value, field) {
   return value.map((item) => item.trim()).filter(Boolean);
 }
 
-function textRuns(value, field) {
-  return [{ text: requiredText(value, field, 100000) }];
-}
-
-function parseContentBlock(block, index) {
-  if (!isObject(block) || typeof block.type !== "string" || !allowedTypes.has(block.type)) {
-    throw new Error(`Invalid content block ${index + 1}`);
-  }
-
-  const id = crypto.randomUUID();
-  if (block.type === "paragraph" || block.type === "quote") {
-    return { id, type: block.type, runs: textRuns(block.text, `content block ${index + 1}`) };
-  }
-  if (block.type === "heading") {
-    if (block.level !== 2 && block.level !== 3) throw new Error(`Invalid heading level in block ${index + 1}`);
-    return { id, type: "heading", level: block.level, runs: textRuns(block.text, `content block ${index + 1}`) };
-  }
-  if (block.type === "list") {
-    if (typeof block.ordered !== "boolean" || !Array.isArray(block.items) || block.items.length === 0) {
-      throw new Error(`Invalid list in block ${index + 1}`);
-    }
-    return {
-      id,
-      type: "list",
-      ordered: block.ordered,
-      items: block.items.map((item, itemIndex) => textRuns(item, `list item ${itemIndex + 1}`)),
-    };
-  }
-  return { id, type: "separator" };
-}
-
 export function parseQuickArticleJson(raw) {
   if (raw.length > 1024 * 1024) throw new Error("Invalid article JSON");
   let value;
@@ -67,19 +37,30 @@ export function parseQuickArticleJson(raw) {
     throw new Error("Invalid article JSON");
   }
   if (!isObject(value)) throw new Error("Invalid article JSON");
+  if (value.schemaVersion !== undefined && value.schemaVersion !== 1 && value.schemaVersion !== 2) {
+    throw new Error("schemaVersion: unsupported schema version");
+  }
 
   const title = requiredText(value.title, "title", 300);
   const excerpt = requiredText(value.excerpt, "excerpt", 2000);
   const slug = requiredText(value.slug, "slug", 200);
   if (!slugPattern.test(slug)) throw new Error("Invalid article slug");
-  if (!Array.isArray(value.content) || value.content.length === 0 || value.content.length > 200) {
+  if (!Array.isArray(value.content) || value.content.length === 0) {
     throw new Error("Invalid article content");
   }
   if (value.seo !== undefined && !isObject(value.seo)) throw new Error("Invalid SEO fields");
 
   const seo = value.seo ?? {};
-  const content = value.content.map(parseContentBlock);
-  if (!content.some((block) => block.type !== "separator")) throw new Error("Invalid article content");
+  const issues = [];
+  const content = value.content.map((block, index) => {
+    try { return normalizeContentBlock(block, index, true); } catch (reason) {
+      if (!(reason instanceof ContentBlockError)) throw reason;
+      issues.push(reason.message);
+      return null;
+    }
+  });
+  if (issues.length) throw new Error(issues.join("\n"));
+  if (!content.some((block) => block && block.type !== "separator")) throw new Error("Invalid article content");
 
   return {
     title,
@@ -109,7 +90,7 @@ export const QUICK_ARTICLE_PROMPT = `Створи одну якісну стат
 - Пиши зрозумілою мовою, корисно для пасажирів, без повторів і штучного SEO-переспаму.
 - Поверни лише валідний JSON, без Markdown, коментарів і тексту поза JSON.
 - Не додавай H1 у content: title автоматично буде H1. Для внутрішніх заголовків використовуй тільки H2 або H3.
-- Розбивай основний текст на змістовні абзаци. За потреби використовуй списки або цитату.
+- Обирай структуру за темою: не використовуй усі типи блоків обов'язково. За потреби використовуй таблицю, FAQ, інструкцію чи списки.
 - Не створюй блоки зображень, URL, ID медіа або обкладинку. Обкладинку адміністратор завантажить окремо.
 - Slug зроби коротким, латиницею, малими літерами, слова розділяй дефісами.
 - SEO-поля заповни природно на основі статті; якщо окремі значення не потрібні, використовуй title та excerpt.
@@ -117,6 +98,7 @@ export const QUICK_ARTICLE_PROMPT = `Створи одну якісну стат
 
 Формат JSON:
 {
+  "schemaVersion": 2,
   "title": "Заголовок статті",
   "excerpt": "Короткий опис статті",
   "slug": "korotkyi-slug",
@@ -125,7 +107,13 @@ export const QUICK_ARTICLE_PROMPT = `Створи одну якісну стат
     { "type": "heading", "level": 2, "text": "Підзаголовок" },
     { "type": "list", "ordered": false, "items": ["Пункт один", "Пункт два"] },
     { "type": "quote", "text": "Цитата з наданого матеріалу" },
-    { "type": "separator" }
+    { "type": "separator" },
+    { "type": "table", "headers": ["Параметр", "Значення"], "rows": [["Назва", "Дані"]] },
+    { "type": "callout", "variant": "info", "text": "Важлива інформація." },
+    { "type": "faq", "items": [{ "question": "Питання?", "answer": "Відповідь." }] },
+    { "type": "steps", "items": ["Перший крок", "Другий крок"] },
+    { "type": "checklist", "items": ["Перевірити документ"] },
+    { "type": "highlight", "text": "Виділений фрагмент." }
   ],
   "categories": [],
   "tags": [],
@@ -137,4 +125,5 @@ export const QUICK_ARTICLE_PROMPT = `Створи одну якісну стат
   }
 }
 
+У таблиці кожен рядок має містити стільки комірок, скільки заголовків. Для callout variant: info, warning або tip.
 У content залишай тільки потрібні блоки. Цитату додавай лише якщо її дослівно надано у вихідних матеріалах.`;

@@ -43,6 +43,36 @@ test("publication refuses invalid headings, unsafe links, and unverified images"
   assert.throws(() => publicationMediaUrl(mediaId, new Map([[mediaId, { publicId, contentHash: "../private" }]])));
 });
 
+test("a malformed published block does not hide the rest of the article", () => {
+  const html = renderArticle({
+    locale: "en", slug: "trip", title: "Trip", excerpt: "Travel",
+    publishedAt: "2026-11-30T12:00:00Z", updatedAt: "2026-11-30T12:00:00Z",
+    content: [
+      { type: "paragraph", runs: [{ text: "Before" }] },
+      { type: "paragraph", runs: [{ text: "Bad link", href: "https://example.com:invalid" }] },
+      { type: "paragraph", runs: [{ text: "After" }] },
+    ],
+  }, []);
+  assert.match(html, /<p>Before<\/p>/);
+  assert.match(html, /Part of this article is temporarily unavailable/);
+  assert.match(html, /<p>After<\/p>/);
+});
+
+test("the public SQL unavailable marker leaves surrounding content visible", () => {
+  const html = renderArticle({
+    locale: "en", slug: "trip", title: "Trip", excerpt: "Travel",
+    publishedAt: "2026-11-30T12:00:00Z", updatedAt: "2026-11-30T12:00:00Z",
+    content: [
+      { type: "paragraph", runs: [{ text: "Before" }] },
+      { type: "unavailable" },
+      { type: "paragraph", runs: [{ text: "After" }] },
+    ],
+  }, []);
+  assert.match(html, /<p>Before<\/p>/);
+  assert.match(html, /Part of this article is temporarily unavailable/);
+  assert.match(html, /<p>After<\/p>/);
+});
+
 test("public article sharing links carry its canonical URL and social metadata", () => {
   const articleUrl = "https://www.busnetua.it/blog/uk/trip";
   const articleTitle = "Trip & Road";

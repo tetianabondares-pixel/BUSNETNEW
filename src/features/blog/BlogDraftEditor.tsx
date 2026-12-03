@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Chan
 import type { BlogAdminRepository, BlogDraft, BlogPublication, BlogTranslationRevision } from "./blog-types";
 import { BlogBlocksEditor, type BlogBlocksLabels } from "./BlogBlocksEditor";
 import { DraftAutosave, type DraftSaveState } from "./draft-autosave";
+import { hasUnsupportedContentBlocks, validateContentIssues } from "./content-blocks.mjs";
 import "./blog-editor.css";
 
 export type BlogDraftEditorHandle = {
@@ -44,6 +45,11 @@ export type BlogDraftEditorLabels = {
   confirmReload: string;
   operationFailed: string;
   editorChanged: string;
+  unsupportedContent: string;
+  contentBlock: string;
+  contentTextRequired: string;
+  contentItemsRequired: string;
+  contentFieldInvalid: string;
   invalidDraft: string;
   seo: string;
   autoSeo: string;
@@ -150,6 +156,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
       if (busyRef.current || uploadingRef.current) return false;
       const current = sessionRef.current!;
       const draft = current.snapshot().draft;
+      if (hasUnsupportedContentBlocks(source.content) || hasUnsupportedContentBlocks(draft.content)) return false;
       if (source.locale === draft.locale) return false;
       current.update({
         ...draft,
@@ -224,6 +231,19 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
         return false;
       }
       const draft = sessionRef.current!.snapshot().draft;
+      const contentIssues = validateContentIssues(draft.content);
+      if (contentIssues.length) {
+        setOperationError(contentIssues.map((issue) => {
+          const block = /^content\[(\d+)\]/.exec(issue.path);
+          const location = block ? `${labels.contentBlock} ${Number(block[1]) + 1} (${issue.path})` : issue.path;
+          const message = issue.reason === "expected non-empty text" ? labels.contentTextRequired
+            : issue.reason === "expected a non-empty array" || issue.reason === "expected at least one content block"
+              ? labels.contentItemsRequired : labels.contentFieldInvalid;
+          return `${location}: ${message}`;
+        }).join("; "));
+        setActionNotice("");
+        return false;
+      }
       if (!draft.title.trim() || !draft.excerpt.trim() ||
           !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(draft.slug) ||
           draft.slug.length > 200 ||
@@ -290,7 +310,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
   const mediaIds = Array.from(new Set([
     draft.coverId,
     draft.seo.ogImageId,
-    ...draft.content.flatMap((block) => block.type === "image" ? [block.mediaId] : []),
+    ...draft.content.flatMap((block) => block?.type === "image" ? [block.mediaId] : []),
   ].filter((id): id is string => typeof id === "string" && id.length > 0)))
     .filter((id) => !uploadedPreviews[id] && !mediaPreviews[id]);
   const mediaIdsKey = mediaIds.join(",");
@@ -307,7 +327,8 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
     });
   }, [postId, mediaIdsKey, repository, labels.operationFailed]);
 
-  const disabled = externalDisabled || busy || uploading;
+  const unsupportedContent = hasUnsupportedContentBlocks(draft.content);
+  const disabled = externalDisabled || busy || uploading || unsupportedContent;
   const hasChanges = publication && (publication.publishedDraftVersion !== draft.version || state.status !== "saved");
   const coverUrl = draft.coverId
     ? (uploadedPreviews[draft.coverId] || mediaPreviews[draft.coverId])
@@ -341,6 +362,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
         </div>
       )}
       {operationError && <p className="blog-rich-text__error" role="alert">{operationError}</p>}
+      {unsupportedContent && <p className="blog-rich-text__error" role="alert">{labels.unsupportedContent}</p>}
       {publishConflict && (
         <button type="button" disabled={disabled || state.status !== "saved"} onClick={() => {
           if (!window.confirm(labels.confirmReload)) return;
@@ -372,7 +394,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
           <label className="blog-draft-editor__excerpt">{labels.excerpt}<textarea value={draft.excerpt} disabled={disabled} onChange={(event) => update({ excerpt: event.target.value })} /></label>
           <section className="blog-draft-editor__content">
             <h2>{labels.blocks.richText.label}</h2>
-            <BlogBlocksEditor
+            {!unsupportedContent && <BlogBlocksEditor
               value={draft.content}
               onChange={(content) => update({ content })}
               uploadMedia={(file, progress) => repository.uploadMedia(postId, file, progress)}
@@ -392,7 +414,7 @@ export const BlogDraftEditor = forwardRef<BlogDraftEditorHandle, Props>(function
               mediaPreviews={{ ...mediaPreviews, ...uploadedPreviews }}
               labels={labels.blocks}
               disabled={disabled}
-            />
+            />}
           </section>
         </div>
         <aside className="blog-draft-editor__sidebar">
