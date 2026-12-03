@@ -120,6 +120,7 @@ test("accepting consent enables only configured tags and sends minimal events", 
   const panel = consentPanel(browser);
   const acceptButton = findElement(panel, (child) => child.textContent === "Прийняти всі");
   assert.ok(acceptButton);
+  assert.equal(acceptButton.dataset.primary, "true");
   acceptButton.click();
 
   assert.equal(panel.hidden, true);
@@ -218,7 +219,7 @@ test("expired consent is requested again after six months", () => {
   assert.equal(browser.requests.length, 0);
 });
 
-test("unconfigured tracking stays disabled without showing a consent prompt", () => {
+test("unconfigured tracking stays disabled and settings explain this clearly to visitors", () => {
   const browser = createBrowser();
   delete browser.context.window.BUSNET_MARKETING_CONFIG.consentVersion;
   runConsentScript(browser);
@@ -228,7 +229,15 @@ test("unconfigured tracking stays disabled without showing a consent prompt", ()
   assert.equal(browser.requests.length, 0);
 
   browser.context.window.busnetMarketing.openSettings();
-  assert.equal(consentPanel(browser).hidden, false);
+  const panel = consentPanel(browser);
+  assert.equal(panel.hidden, false);
+  assert.ok(findElement(panel, (child) => child.textContent === "Зараз працюють лише необхідні cookies"));
+  assert.ok(findElement(panel, (child) =>
+    child.textContent === "Необов’язкове відстеження вимкнене. Ви можете й далі шукати маршрути та бронювати поїздки."));
+  assert.equal(findElement(panel, (child) => child.name === "analytics"), null);
+  assert.equal(findElement(panel, (child) => child.textContent === "Прийняти всі"), null);
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
 });
 
 test("the first-layer cookie information follows the Italian page locale", () => {

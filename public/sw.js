@@ -1,4 +1,4 @@
-const CACHE_NAME = "busnet-shell-v3";
+const CACHE_NAME = "busnet-shell-v4";
 const SHELL_ASSETS = [
   "/",
   "/offline.html",

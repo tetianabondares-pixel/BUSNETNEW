@@ -33,7 +33,8 @@
       settings: "Налаштувати",
       save: "Зберегти вибір",
       close: "Закрити",
-      unavailable: "Необов’язкове відстеження поки не налаштоване й залишається вимкненим.",
+      unavailableTitle: "Зараз працюють лише необхідні cookies",
+      unavailable: "Необов’язкове відстеження вимкнене. Ви можете й далі шукати маршрути та бронювати поїздки.",
       reopen: "Налаштування приватності",
     },
     en: {
@@ -49,7 +50,8 @@
       settings: "Settings",
       save: "Save choices",
       close: "Close",
-      unavailable: "Optional tracking is not configured yet and remains disabled.",
+      unavailableTitle: "Only essential cookies are active",
+      unavailable: "Optional tracking is off. You can still search routes and book trips as usual.",
       reopen: "Privacy choices",
     },
     it: {
@@ -65,7 +67,8 @@
       settings: "Impostazioni",
       save: "Salva le scelte",
       close: "Chiudi",
-      unavailable: "Il tracciamento facoltativo non è ancora configurato e resta disattivato.",
+      unavailableTitle: "Sono attivi solo i cookie necessari",
+      unavailable: "Il tracciamento facoltativo è disattivato. Puoi comunque cercare itinerari e prenotare normalmente.",
       reopen: "Scelte sulla privacy",
     },
   };
@@ -437,7 +440,15 @@
     });
     heading.appendChild(close);
     panel.appendChild(heading);
-    panel.appendChild(createElement("p", "", configured ? text.intro : text.unavailable));
+    if (configured) {
+      panel.appendChild(createElement("p", "", text.intro));
+    } else {
+      const notice = createElement("div", "busnet-consent__notice");
+      notice.setAttribute("role", "status");
+      notice.appendChild(createElement("strong", "", text.unavailableTitle));
+      notice.appendChild(createElement("p", "", text.unavailable));
+      panel.appendChild(notice);
+    }
 
     if (policyUrl) {
       const link = createElement("a", "", text.privacy);
@@ -483,6 +494,7 @@
     settings.addEventListener("click", () => renderBanner(true));
     const accept = createElement("button", "", text.accept);
     accept.type = "button";
+    accept.dataset.primary = "true";
     accept.addEventListener("click", () => saveConsent(true, true));
     actions.append(reject, settings, accept);
     panel.appendChild(actions);
