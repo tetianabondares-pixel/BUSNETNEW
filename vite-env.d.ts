@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_META_PIXEL_ID?: string;
   readonly VITE_WEB_PUSH_PUBLIC_KEY?: string;
   readonly VITE_CONSENT_POLICY_VERSION?: string;
+  readonly VITE_MARKETING_GEO_ENABLED?: string;
 }
 
 interface BusnetMarketingConfig {
@@ -13,6 +14,7 @@ interface BusnetMarketingConfig {
   webPushPublicKey?: string;
   privacyPolicyUrl?: string;
   consentVersion?: string;
+  geoEnabled?: string;
   supabaseUrl?: string;
   publishableKey?: string;
 }

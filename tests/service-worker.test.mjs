@@ -116,10 +116,11 @@ test("API requests are not intercepted or cached by the service worker", async (
   assert.equal(fetchCalls, 0);
 });
 
-test("push notifications use bounded text and a fixed internal destination", async () => {
+test("push notifications use bounded text and allow only fixed internal destinations", async () => {
   const worker = createServiceWorker(async () => new Response("ok"));
 
   await worker.push({
+    id: "notification-123",
     title: "New visitor",
     body: "A consented anonymous session started.",
     url: "https://attacker.example",
@@ -128,14 +129,28 @@ test("push notifications use bounded text and a fixed internal destination", asy
   assert.equal(worker.notifications.length, 1);
   assert.equal(worker.notifications[0].title, "New visitor");
   assert.equal(worker.notifications[0].options.body, "A consented anonymous session started.");
-  assert.equal(worker.notifications[0].options.tag, "busnet-new-visitor");
-  assert.equal(worker.notifications[0].options.data.url, "/admin/marketing");
+  assert.equal(worker.notifications[0].options.tag, "busnet-notification-123");
+  assert.equal(worker.notifications[0].options.silent, false);
+  assert.equal(worker.notifications[0].options.renotify, true);
+  assert.deepEqual(Array.from(worker.notifications[0].options.vibrate), [180, 100, 180]);
+  assert.equal(worker.notifications[0].options.data.url, "/admin/notifications");
 });
 
-test("notification clicks open the fixed admin marketing route", async () => {
+test("visitor pushes can open Marketing while untrusted destinations fall back to notifications", async () => {
   const worker = createServiceWorker(async () => new Response("ok"));
 
+  await worker.push({ id: "visitor-1", title: "Visitor", body: "New visitor", url: "/admin/marketing" });
+  assert.equal(worker.notifications[0].options.data.url, "/admin/marketing");
+
   await worker.click({ data: { url: "https://attacker.example" } });
+
+  assert.deepEqual(worker.openedWindows, ["https://busnet.test/admin/notifications"]);
+});
+
+test("notification clicks open an allowlisted internal admin route", async () => {
+  const worker = createServiceWorker(async () => new Response("ok"));
+
+  await worker.click({ data: { url: "/admin/marketing" } });
 
   assert.deepEqual(worker.openedWindows, ["https://busnet.test/admin/marketing"]);
 });

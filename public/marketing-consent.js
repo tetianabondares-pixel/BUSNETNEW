@@ -6,6 +6,16 @@
   const config = Object.fromEntries(
     Object.entries(rawConfig).map(([key, value]) => [key, envValue(value)]),
   );
+  const activityConsentVersion = config.consentVersion && config.activityVersion
+    ? `${config.consentVersion}.${config.activityVersion}`
+    : config.consentVersion;
+  const geographyEnabled = config.geoEnabled === "true";
+  const consentVersion = activityConsentVersion && geographyEnabled
+    ? `${activityConsentVersion}.geo-v1`
+    : activityConsentVersion;
+  const activityMetadataEnabled = Boolean(
+    config.activityVersion && consentVersion && consentVersion.length <= 64,
+  );
   const storageKey = "busnet_marketing_consent";
   const sessionKey = "busnet_marketing_session";
   if (/^\/(admin|account|auth|login|register)(\/|$)/.test(window.location.pathname)) return;
@@ -24,7 +34,9 @@
       title: "Налаштування приватності",
       intro: "Необов’язкові аналітичні та рекламні технології запускаються лише за вашою згодою. Ви можете користуватися сайтом і без неї.",
       privacy: "Докладніше про cookies",
-      analytics: "Аналітика використання сайту",
+      analytics: "Аналітика сайту",
+      activityNotice: "За окремої версії згоди також зберігатимуться домен джерела переходу та загальна категорія пристрою. IP-адреси й точна геолокація не зберігаються в аналітичних записах.",
+      geographyNotice: "За згодою на аналітику ми також зберігаємо приблизні місто та країну, визначені за IP-адресою через Vercel. IP-адреса й точне місцезнаходження в аналітиці BUSNET не зберігаються. Дані сесії видаляються приблизно через 30 днів.",
       advertising: "Рекламна аналітика та вимірювання реклами",
       required: "Необхідне зберігання налаштувань і роботи сайту",
       requiredLabel: "Необхідні (завжди активні)",
@@ -40,7 +52,9 @@
       title: "Privacy choices",
       intro: "Optional analytics and advertising technologies run only with your consent. You can use the site without consenting.",
       privacy: "More about cookies",
-      analytics: "Website usage analytics",
+      analytics: "Website analytics",
+      activityNotice: "With a separately versioned consent, the referring domain and broad device category are also stored. IP addresses and precise location are not stored in analytics records.",
+      geographyNotice: "With analytics consent, we also store the approximate city and country inferred from your IP address by Vercel. BUSNET analytics does not store the IP address or precise location. Session data is deleted after approximately 30 days.",
       advertising: "Advertising analytics and measurement",
       required: "Storage required for site operation and your preferences",
       requiredLabel: "Required (always active)",
@@ -56,7 +70,9 @@
       title: "Scelte sulla privacy",
       intro: "Le tecnologie facoltative di analisi e pubblicità si attivano solo con il tuo consenso. Puoi utilizzare il sito anche senza acconsentire.",
       privacy: "Maggiori informazioni sui cookie",
-      analytics: "Analisi dell'utilizzo del sito",
+      analytics: "Analisi del sito",
+      activityNotice: "Con una versione del consenso distinta vengono salvati anche il dominio di provenienza e la categoria generale del dispositivo. IP e posizione precisa non vengono conservati nei dati analitici.",
+      geographyNotice: "Con il consenso all'analisi salviamo anche la città e il paese approssimativi ricavati dall'indirizzo IP da Vercel. L'indirizzo IP e la posizione precisa non vengono conservati nell'analisi BUSNET. I dati della sessione vengono eliminati dopo circa 30 giorni.",
       advertising: "Analisi e misurazione pubblicitaria",
       required: "Memorizzazione necessaria per il funzionamento del sito e delle preferenze",
       requiredLabel: "Necessari (sempre attivi)",
@@ -79,13 +95,15 @@
   let locale = getLocale();
   let text = copy[locale];
   let policyUrl = getCookiePolicyUrl(locale);
-  const configured = Boolean(config.consentVersion && policyUrl && config.supabaseUrl && config.publishableKey);
+  const configured = Boolean(consentVersion && consentVersion.length <= 64
+    && policyUrl && config.supabaseUrl && config.publishableKey);
   let currentConsent = readConsent();
   let pendingAttribution = readAttribution();
   let tagsReady = false;
   let pagePath = window.location.pathname;
   let lastTrackedPagePath = null;
   let sessionId = readSessionId();
+  let consentWrite = null;
 
   function safePolicyUrl(value) {
     if (typeof value !== "string" || !value.trim()) return "";
@@ -109,7 +127,7 @@
   function readConsent() {
     try {
       const value = JSON.parse(window.localStorage.getItem(storageKey) || "null");
-      if (!value || value.version !== config.consentVersion
+      if (!value || value.version !== consentVersion
           || typeof value.analytics !== "boolean"
           || typeof value.advertising !== "boolean"
           || typeof value.updatedAt !== "string") return null;
@@ -151,7 +169,31 @@
       utmContent: trimParam(params.get("utm_content"), 160),
       fbclid: trimParam(params.get("fbclid"), 512),
       gclid: trimParam(params.get("gclid"), 512),
+      referrerHost: currentConsent?.analytics && activityMetadataEnabled ? getReferrerHost() : null,
+      deviceType: currentConsent?.analytics && activityMetadataEnabled ? getDeviceType() : null,
     };
+  }
+
+  function getReferrerHost() {
+    if (!document.referrer) return null;
+    try {
+      const url = new URL(document.referrer);
+      const referrerHost = url.hostname.toLowerCase();
+      const siteHost = window.location.hostname.toLowerCase();
+      if (!["http:", "https:"].includes(url.protocol)
+          || referrerHost.replace(/^www\./, "") === siteHost.replace(/^www\./, "")) return null;
+      return referrerHost.replace(/^www\./, "").slice(0, 253) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getDeviceType() {
+    const userAgent = typeof navigator === "undefined" ? "" : (navigator.userAgent || "").toLowerCase();
+    if (/ipad|tablet|kindle|silk/.test(userAgent)
+        || (/android/.test(userAgent) && !/mobile/.test(userAgent))) return "tablet";
+    if (/mobi|iphone|ipod|android/.test(userAgent)) return "mobile";
+    return "desktop";
   }
 
   function trimParam(value, maxLength) {
@@ -194,6 +236,34 @@
     });
   }
 
+  function writeConsent(choices, id) {
+    const payload = consentPayload(choices, id);
+    if (!geographyEnabled) return requestMarketing("consent", payload);
+    const previous = consentWrite;
+    const write = previous
+      ? previous.then(() => requestMarketing("consent", payload))
+      : requestMarketing("consent", payload);
+    consentWrite = write;
+    return write;
+  }
+
+  async function recordConsentedGeography(choices, id) {
+    const recorded = await writeConsent(choices, id);
+    if (!recorded || !geographyEnabled || !choices.analytics
+        || currentConsent !== choices || sessionId !== id) return;
+    try {
+      const response = await fetch("/api/visitor-geography", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: id, consentVersion }),
+        keepalive: true,
+      });
+      if (response.status !== 204) console.error("Visitor geography request failed", { status: response.status });
+    } catch (error) {
+      console.error("Visitor geography request failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    }
+  }
+
   function ensureSession() {
     if (sessionId) return sessionId;
     sessionId = newId();
@@ -213,7 +283,7 @@
       sessionId: id,
       analyticsConsent: choices.analytics,
       advertisingConsent: choices.advertising,
-      consentVersion: config.consentVersion,
+      consentVersion,
       attribution: {
         utmSource: choices.analytics ? pendingAttribution.utmSource : null,
         utmMedium: choices.analytics ? pendingAttribution.utmMedium : null,
@@ -221,6 +291,8 @@
         utmContent: choices.analytics ? pendingAttribution.utmContent : null,
         fbclid: choices.advertising ? pendingAttribution.fbclid : null,
         gclid: choices.advertising ? pendingAttribution.gclid : null,
+        referrerHost: choices.analytics && activityMetadataEnabled ? pendingAttribution.referrerHost : null,
+        deviceType: choices.analytics && activityMetadataEnabled ? pendingAttribution.deviceType : null,
       },
     };
   }
@@ -230,8 +302,13 @@
     const choices = {
       analytics: Boolean(analytics),
       advertising: Boolean(advertising),
-      version: config.consentVersion,
+      version: consentVersion,
       updatedAt: new Date().toISOString(),
+    };
+    pendingAttribution = {
+      ...pendingAttribution,
+      referrerHost: choices.analytics && activityMetadataEnabled ? getReferrerHost() : null,
+      deviceType: choices.analytics && activityMetadataEnabled ? getDeviceType() : null,
     };
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(choices));
@@ -243,7 +320,7 @@
     currentConsent = choices;
     if (choices.analytics || choices.advertising) {
       const id = ensureSession();
-      if (id) void requestMarketing("consent", consentPayload(choices, id));
+      if (id) void recordConsentedGeography(choices, id);
     } else {
       sessionId = null;
       try {
@@ -252,7 +329,7 @@
         console.error("Marketing session could not be removed", error instanceof Error ? error.name : "unknown");
       }
       if (previousSessionId) {
-        void requestMarketing("consent", consentPayload(choices, previousSessionId));
+        void writeConsent(choices, previousSessionId);
       }
     }
 
@@ -347,7 +424,18 @@
       resultCount: Number.isInteger(properties.resultCount) ? properties.resultCount : null,
       errorCode: properties.errorCode || null,
     };
-    if (analytics && name !== "booking_created") void requestMarketing("event", payload);
+    if (analytics && name !== "booking_created") {
+      if (geographyEnabled && consentWrite) {
+        const consent = currentConsent;
+        void consentWrite.then((recorded) => {
+          if (recorded && currentConsent === consent && currentConsent.analytics && sessionId === id) {
+            void requestMarketing("event", payload);
+          }
+        });
+      } else {
+        void requestMarketing("event", payload);
+      }
+    }
 
     const externalEvent = {
       event_id: payload.eventId,
@@ -403,7 +491,7 @@
     }
     panel.replaceChildren();
 
-    const hasValidConsent = currentConsent?.version === config.consentVersion;
+    const hasValidConsent = currentConsent?.version === consentVersion;
     panel.hidden = Boolean(hasValidConsent && !showSettings);
     if (panel.hidden) return;
 
@@ -423,6 +511,12 @@
     panel.appendChild(heading);
     if (configured) {
       panel.appendChild(createElement("p", "", text.intro));
+      if (activityMetadataEnabled) {
+        panel.appendChild(createElement("p", "busnet-consent__activity-notice", text.activityNotice));
+      }
+      if (geographyEnabled) {
+        panel.appendChild(createElement("p", "busnet-consent__activity-notice", text.geographyNotice));
+      }
     } else {
       const notice = createElement("div", "busnet-consent__notice");
       notice.setAttribute("role", "status");
@@ -514,9 +608,9 @@
     },
   };
 
-  if (currentConsent?.version === config.consentVersion && configured) {
+  if (currentConsent?.version === consentVersion && configured) {
     const id = currentConsent.analytics || currentConsent.advertising ? ensureSession() : null;
-    if (id) void requestMarketing("consent", consentPayload(currentConsent, id));
+    if (id) void recordConsentedGeography(currentConsent, id);
     updateTags();
     if (!document.getElementById("root")) trackPageView();
   } else {

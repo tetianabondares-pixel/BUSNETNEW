@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { notifyAdminBookingFailure } from "../_shared/booking-notifications.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -256,6 +257,7 @@ Deno.serve(async (request) => {
     .select("id")
     .single();
   if (bookingError || !booking) {
+    await notifyAdminBookingFailure(admin);
     return json({ errorCode: "BOOKING_FAILED" }, 500);
   }
 
@@ -277,6 +279,7 @@ Deno.serve(async (request) => {
     .insert(passengerRows);
   if (passengerError) {
     await admin.from("bookings").delete().eq("id", booking.id);
+    await notifyAdminBookingFailure(admin);
     return json({ errorCode: "BOOKING_FAILED" }, 500);
   }
 

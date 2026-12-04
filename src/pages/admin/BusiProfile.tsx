@@ -2,7 +2,9 @@ import { useCallback, useRef, useState, type CSSProperties } from "react";
 import {
   Activity,
   BookOpen,
+  Bell,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   CircleAlert,
   Clock3,
@@ -266,6 +268,10 @@ export function BusiProfilePeek({
   onOpenQuickActions,
   onOpenWorkspace,
   onOpenChat,
+  latestNotification,
+  unreadNotificationCount,
+  notificationError,
+  onOpenNotifications,
   isModal,
   style,
 }: {
@@ -277,6 +283,10 @@ export function BusiProfilePeek({
   onOpenQuickActions: () => void;
   onOpenWorkspace: () => void;
   onOpenChat: () => void;
+  latestNotification: { title: string; message: string; created_at: string } | null;
+  unreadNotificationCount: number;
+  notificationError: string;
+  onOpenNotifications: () => void;
   isModal: boolean;
   style?: CSSProperties;
 }) {
@@ -334,6 +344,25 @@ export function BusiProfilePeek({
         <span><BookOpen size={14} aria-hidden="true" />Перевірені знання <strong>{metricValue(knowledgeCount, data.loading, Boolean(data.errors.knowledge))}</strong></span>
         <span><Wrench size={14} aria-hidden="true" />Навички з актуальними доказами <strong>{metricValue(skillCount, data.loading, Boolean(data.errors.capabilities))}</strong></span>
       </div>
+      <button
+        className="busi-profile-peek__notification"
+        type="button"
+        aria-label="Відкрити всі оповіщення"
+        onClick={onOpenNotifications}
+      >
+        <span className="busi-profile-peek__notification-icon"><Bell size={16} aria-hidden="true" /></span>
+        <span className="busi-profile-peek__notification-content">
+          <span className="busi-profile-peek__notification-meta">
+            <small>{unreadNotificationCount > 0 ? `${unreadNotificationCount} НОВИХ ОПОВІЩЕНЬ` : "ОСТАННЄ ОПОВІЩЕННЯ"}</small>
+            {latestNotification && (
+              <time>{new Date(latestNotification.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            )}
+          </span>
+          <strong>{latestNotification?.title ?? (notificationError ? "Оповіщення недоступні" : "Поки немає оповіщень")}</strong>
+          <small>{latestNotification?.message ?? (notificationError || "Натисніть, щоб переглянути стрічку")}</small>
+        </span>
+        <ChevronRight size={17} aria-hidden="true" />
+      </button>
       <p className="busi-profile-peek__motto">
         <Sparkles size={14} aria-hidden="true" />
         Моє правило: краще спиратися на перевірені дані, ніж вигадувати.

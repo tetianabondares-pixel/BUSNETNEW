@@ -101,7 +101,7 @@ Deno.serve(async (request) => {
     .from("admin_notifications")
     .insert(admins.map((recipient) => ({
       recipient_id: recipient.user_id,
-      type: "new_booking",
+      type: "route_request",
       title: "Нова заявка на пошук рейсу",
       message: `${fullName}: ${routeFrom} → ${routeTo}, ${travelDate}, ${phone}`,
       metadata,

@@ -43,6 +43,8 @@
         webPushPublicKey: envValue("%VITE_WEB_PUSH_PUBLIC_KEY%"),
         privacyPolicyUrl: new URL("/privacy", window.location.origin).href,
         consentVersion: envValue("%VITE_CONSENT_POLICY_VERSION%"),
+        activityVersion: envValue("%VITE_MARKETING_ACTIVITY_VERSION%"),
+        geoEnabled: envValue("%VITE_MARKETING_GEO_ENABLED%"),
         supabaseUrl: envValue("%VITE_SUPABASE_URL%"),
         publishableKey: envValue("%VITE_SUPABASE_PUBLISHABLE_KEY%") || envValue("%VITE_SUPABASE_ANON_KEY%"),
       };

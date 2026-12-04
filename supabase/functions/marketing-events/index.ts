@@ -80,10 +80,20 @@ function normalizeConsent(value: Record<string, unknown>) {
     utmContent: validString(attribution.utmContent, 160),
     fbclid: validString(attribution.fbclid, 512),
     gclid: validString(attribution.gclid, 512),
+    referrerHost: validString(attribution.referrerHost, 253),
+    deviceType: validString(attribution.deviceType, 16),
   };
   if (Object.entries(attribution).some(([key, item]) =>
     !Object.prototype.hasOwnProperty.call(fields, key)
       || (item != null && item !== "" && fields[key as keyof typeof fields] === null))) {
+    return null;
+  }
+  if (fields.referrerHost && (
+    fields.referrerHost !== fields.referrerHost.toLowerCase()
+      || !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(fields.referrerHost)
+      || fields.referrerHost.includes("..")
+  )) return null;
+  if (fields.deviceType && !["mobile", "tablet", "desktop", "unknown"].includes(fields.deviceType)) {
     return null;
   }
   return {
@@ -158,98 +168,241 @@ function pushStatusCode(error: unknown): number | null {
   return typeof statusCode === "number" ? statusCode : null;
 }
 
-async function dispatchVisitorPush(supabaseUrl: string, sessionId: string) {
+async function dispatchAdminNotificationPush(supabaseUrl: string, notificationId: string) {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
   const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
   const vapidSubject = Deno.env.get("VAPID_SUBJECT");
-  if (!serviceRoleKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
-    console.warn("Marketing Web Push is not configured");
-    return;
+  if (!serviceRoleKey) {
+    console.error("BUSNET Web Push service role key is missing");
+    return { status: "blocked", errorCode: "push_server_not_configured" };
   }
 
-  webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data: notifications, error: notificationError } = await admin
+  const { data: notification, error: notificationError } = await admin
     .from("admin_notifications")
-    .select("recipient_id,title,message")
-    .eq("type", "new_visitor")
-    .contains("metadata", { marketing_session_id: sessionId });
+    .select("id,recipient_id,type,title,message,metadata")
+    .eq("id", notificationId)
+    .maybeSingle();
   if (notificationError) {
-    console.error("Marketing Web Push notifications could not be loaded", {
+    console.error("BUSNET Web Push notification could not be loaded", {
       errorCode: notificationError.code,
     });
-    return;
+    return { status: "failed", errorCode: "notification_lookup_failed" };
   }
-  if (!notifications?.length) return;
+  if (!notification) return { status: "failed", errorCode: "notification_not_found" };
 
-  const recipientIds = [...new Set(notifications.map((notification) => notification.recipient_id))];
+  const eligibleTypes = new Set([
+    "new_booking",
+    "new_passenger",
+    "cancellation_request",
+    "booking_status",
+    "booking_error",
+    "new_visitor",
+    "push_test",
+  ]);
+  if (!eligibleTypes.has(notification.type)) {
+    return { status: "blocked", errorCode: "notification_type_not_pushable" };
+  }
+
+  const updateDeliveryLog = async (values: Record<string, unknown>) => {
+    const { error } = await admin
+      .from("marketing_push_delivery_log")
+      .update({ ...values, updated_at: new Date().toISOString() })
+      .eq("notification_id", notification.id)
+      .eq("recipient_id", notification.recipient_id);
+    if (error) {
+      console.error("BUSNET Web Push delivery status could not be recorded", {
+        errorCode: error.code,
+      });
+      return false;
+    }
+    return true;
+  };
+
+  if (!vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+    console.warn("BUSNET Web Push VAPID configuration is incomplete");
+    await updateDeliveryLog({
+      status: "blocked",
+      error_code: "vapid_configuration_missing",
+      completed_at: new Date().toISOString(),
+    });
+    return { status: "blocked", errorCode: "vapid_configuration_missing" };
+  }
+
   const { data: subscriptions, error: subscriptionError } = await admin
     .from("marketing_push_subscriptions")
-    .select("id,recipient_id,endpoint,p256dh_key,auth_key")
-    .in("recipient_id", recipientIds);
+    .select("id,endpoint,p256dh_key,auth_key")
+    .eq("recipient_id", notification.recipient_id);
   if (subscriptionError) {
-    console.error("Marketing Web Push subscriptions could not be loaded", {
+    console.error("BUSNET Web Push subscriptions could not be loaded", {
       errorCode: subscriptionError.code,
     });
-    return;
+    await updateDeliveryLog({
+      status: "failed",
+      error_code: "subscription_lookup_failed",
+      completed_at: new Date().toISOString(),
+    });
+    return { status: "failed", errorCode: "subscription_lookup_failed" };
+  }
+  if (!subscriptions?.length) {
+    await updateDeliveryLog({
+      status: "not_subscribed",
+      error_code: null,
+      completed_at: new Date().toISOString(),
+    });
+    return { status: "not_subscribed", errorCode: null };
   }
 
-  const subscriptionsByRecipient = new Map<string, NonNullable<typeof subscriptions>>();
-  for (const subscription of subscriptions ?? []) {
-    const current = subscriptionsByRecipient.get(subscription.recipient_id) ?? [];
-    current.push(subscription);
-    subscriptionsByRecipient.set(subscription.recipient_id, current);
+  const { data: claimed, error: claimError } = await admin.rpc("claim_marketing_notification_push", {
+    p_notification_id: notification.id,
+  });
+  if (claimError) {
+    console.error("BUSNET Web Push delivery could not be claimed", {
+      errorCode: claimError.code,
+    });
+    await updateDeliveryLog({
+      status: "failed",
+      error_code: "claim_failed",
+      completed_at: new Date().toISOString(),
+    });
+    return { status: "failed", errorCode: "claim_failed" };
+  }
+  if (claimed !== true) {
+    const { data: delivery } = await admin
+      .from("marketing_push_delivery_log")
+      .select("status")
+      .eq("notification_id", notification.id)
+      .eq("recipient_id", notification.recipient_id)
+      .maybeSingle();
+    return { status: delivery?.status ?? "queued", errorCode: null };
   }
 
-  for (const notification of notifications) {
-    const recipientSubscriptions = subscriptionsByRecipient.get(notification.recipient_id) ?? [];
-    if (!recipientSubscriptions.length) continue;
-
-    const { data: claimed, error: claimError } = await admin.rpc("claim_marketing_visitor_push", {
+  if (notification.type === "new_visitor") {
+    const sessionId = notification.metadata?.marketing_session_id;
+    if (typeof sessionId !== "string" || !uuidPattern.test(sessionId)) {
+      await updateDeliveryLog({
+        status: "suppressed",
+        error_code: "invalid_visitor_session",
+        completed_at: new Date().toISOString(),
+      });
+      return { status: "suppressed", errorCode: "invalid_visitor_session" };
+    }
+    const { data: visitorClaim, error: visitorClaimError } = await admin.rpc("claim_marketing_visitor_push", {
       p_recipient_id: notification.recipient_id,
       p_session_id: sessionId,
     });
-    if (claimError) {
-      console.error("Marketing Web Push delivery could not be claimed", {
-        errorCode: claimError.code,
+    if (visitorClaimError) {
+      console.error("BUSNET visitor push rate-limit claim failed", {
+        errorCode: visitorClaimError.code,
       });
+      await updateDeliveryLog({
+        status: "failed",
+        error_code: "visitor_claim_failed",
+        completed_at: new Date().toISOString(),
+      });
+      return { status: "failed", errorCode: "visitor_claim_failed" };
+    }
+    if (visitorClaim !== true) {
+      await updateDeliveryLog({
+        status: "suppressed",
+        error_code: "visitor_rate_limited",
+        completed_at: new Date().toISOString(),
+      });
+      return { status: "suppressed", errorCode: "visitor_rate_limited" };
+    }
+  }
+
+  webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  const payload = JSON.stringify({
+    id: notification.id,
+    title: notification.title.slice(0, 100),
+    body: notification.message.slice(0, 240),
+    url: notification.type === "new_visitor" ? "/admin/marketing" : "/admin/notifications",
+  });
+  let acceptedCount = 0;
+  let failedCount = 0;
+  let lastErrorCode: string | null = null;
+  for (const subscription of subscriptions) {
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      failedCount += 1;
+      lastErrorCode ??= "invalid_endpoint";
+      console.error("BUSNET Web Push subscription endpoint was rejected");
       continue;
     }
-    if (claimed !== true) continue;
-
-    const payload = JSON.stringify({
-      title: notification.title.slice(0, 100),
-      body: notification.message.slice(0, 240),
-    });
-    for (const subscription of recipientSubscriptions) {
-      if (!isAllowedPushEndpoint(subscription.endpoint)) {
-        console.error("Marketing Web Push subscription endpoint was rejected");
-        continue;
-      }
-      try {
-        await webPush.sendNotification({
-          endpoint: subscription.endpoint,
-          keys: { p256dh: subscription.p256dh_key, auth: subscription.auth_key },
-        }, payload, { TTL: 60, urgency: "normal" });
-      } catch (error) {
-        const statusCode = pushStatusCode(error);
-        console.error("Marketing Web Push delivery failed", { statusCode });
-        if (statusCode === 404 || statusCode === 410) {
-          const { error: deleteError } = await admin
-            .from("marketing_push_subscriptions")
-            .delete()
-            .eq("id", subscription.id);
-          if (deleteError) {
-            console.error("Expired Marketing Web Push subscription could not be removed", {
-              errorCode: deleteError.code,
-            });
-          }
+    try {
+      await webPush.sendNotification({
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh_key, auth: subscription.auth_key },
+      }, payload, { TTL: 60, urgency: "normal" });
+      acceptedCount += 1;
+    } catch (error) {
+      failedCount += 1;
+      const statusCode = pushStatusCode(error);
+      lastErrorCode ??= statusCode ? `provider_${statusCode}` : "provider_error";
+      console.error("BUSNET Web Push provider rejected a notification", { statusCode });
+      if (statusCode === 404 || statusCode === 410) {
+        const { error: deleteError } = await admin
+          .from("marketing_push_subscriptions")
+          .delete()
+          .eq("id", subscription.id);
+        if (deleteError) {
+          console.error("Expired BUSNET Web Push subscription could not be removed", {
+            errorCode: deleteError.code,
+          });
         }
       }
     }
+  }
+
+  const status = failedCount === 0
+    ? "accepted"
+    : acceptedCount > 0
+      ? "partial"
+      : "failed";
+  const result = {
+    status,
+    subscriptionCount: subscriptions.length,
+    providerAcceptedCount: acceptedCount,
+    failedCount,
+    errorCode: lastErrorCode,
+  };
+  const recorded = await updateDeliveryLog({
+    status,
+    subscription_count: subscriptions.length,
+    provider_accepted_count: acceptedCount,
+    failed_count: failedCount,
+    error_code: lastErrorCode,
+    completed_at: new Date().toISOString(),
+  });
+  if (!recorded) return { ...result, errorCode: "delivery_log_update_failed" };
+  return result;
+}
+
+async function dispatchVisitorPush(supabaseUrl: string, sessionId: string) {
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceRoleKey) {
+    console.error("BUSNET Web Push service role key is missing");
+    return;
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data: notifications, error } = await admin
+    .from("admin_notifications")
+    .select("id")
+    .eq("type", "new_visitor")
+    .contains("metadata", { marketing_session_id: sessionId });
+  if (error) {
+    console.error("BUSNET visitor notifications could not be loaded", { errorCode: error.code });
+    return;
+  }
+
+  for (const notification of notifications ?? []) {
+    await dispatchAdminNotificationPush(supabaseUrl, notification.id);
   }
 }
 
@@ -263,14 +416,13 @@ Deno.serve(async (request) => {
     preflight.headers.set("Access-Control-Max-Age", "600");
     return preflight;
   }
-  if (!origin || !allowedOrigins.has(origin)) return response({ error: "Origin not allowed" }, 403, null);
   if (request.method !== "POST") {
-    const result = response({ error: "Method not allowed" }, 405, origin);
+    const result = response({ error: "Method not allowed" }, 405, origin && allowedOrigins.has(origin) ? origin : null);
     result.headers.set("Allow", "POST, OPTIONS");
     return result;
   }
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-    return response({ error: "Content-Type must be application/json" }, 415, origin);
+    return response({ error: "Content-Type must be application/json" }, 415, origin && allowedOrigins.has(origin) ? origin : null);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -280,30 +432,125 @@ Deno.serve(async (request) => {
   ].filter((key): key is string => Boolean(key));
   const requestApiKey = request.headers.get("apikey");
   if (!supabaseUrl || !requestApiKey || !allowedApiKeys.includes(requestApiKey)) {
-    return response({ error: "Marketing event service is not configured" }, 503, origin);
+    return response({ error: "Marketing event service is not configured" }, 503, origin && allowedOrigins.has(origin) ? origin : null);
   }
 
   let payload: Record<string, unknown>;
   try {
     const body = await request.text();
     if (new TextEncoder().encode(body).length > maxBodyBytes) {
-      return response({ error: "Request body too large" }, 413, origin);
+      return response({ error: "Request body too large" }, 413, origin && allowedOrigins.has(origin) ? origin : null);
     }
     const parsed: unknown = JSON.parse(body);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return response({ error: "Invalid request" }, 400, origin);
+      return response({ error: "Invalid request" }, 400, origin && allowedOrigins.has(origin) ? origin : null);
     }
     payload = parsed as Record<string, unknown>;
   } catch {
-    return response({ error: "Invalid request" }, 400, origin);
+    return response({ error: "Invalid request" }, 400, origin && allowedOrigins.has(origin) ? origin : null);
   }
+
+  const internalToken = request.headers.get("x-busnet-internal-token");
+  if (internalToken !== null) {
+    const expectedToken = Deno.env.get("BUSNET_INTERNAL_PUSH_SECRET");
+    if (origin !== null || !expectedToken || internalToken !== expectedToken) {
+      return response({ error: "Internal authorization failed" }, 401, null);
+    }
+    if (payload.type !== "dispatch_notification" || typeof payload.notificationId !== "string"
+        || !uuidPattern.test(payload.notificationId)) {
+      return response({ error: "Invalid dispatch request" }, 400, null);
+    }
+    const result = await dispatchAdminNotificationPush(supabaseUrl, payload.notificationId);
+    return response({ ok: true, ...result }, 200, null);
+  }
+
+  const geographySecret = request.headers.get("x-busnet-geo-secret");
+  if (geographySecret !== null) {
+    const expectedSecret = Deno.env.get("BUSNET_GEO_SHARED_SECRET");
+    if (origin !== null || !expectedSecret || expectedSecret.length < 32 || geographySecret !== expectedSecret) {
+      return response({ error: "Geography authorization failed" }, 401, null);
+    }
+    const sessionId = payload.sessionId;
+    const version = validString(payload.consentVersion, 64);
+    const country = payload.country;
+    const city = payload.city;
+    if (payload.type !== "visitor_geography"
+        || typeof sessionId !== "string" || !uuidPattern.test(sessionId)
+        || !version || !version.endsWith(".geo-v1")
+        || (country !== null && (typeof country !== "string" || !/^[A-Z]{2}$/.test(country)))
+        || (city !== null && (typeof city !== "string" || validString(city, 100) !== city))
+        || (country === null && city === null)) {
+      return response({ error: "Invalid geography request" }, 400, null);
+    }
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey) {
+      console.error("Visitor geography service role key is missing");
+      return response({ error: "Geography unavailable" }, 503, null);
+    }
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data, error } = await admin.rpc("marketing_record_geography", {
+      p_session_id: sessionId, p_consent_version: version, p_country: country, p_city: city,
+    });
+    if (error) {
+      console.error("Visitor geography write failed", { errorCode: error.code });
+      return response({ error: "Geography unavailable" }, 503, null);
+    }
+    if (data !== true) return response({ error: "Analytics consent is unavailable or changed" }, 409, null);
+    return response({ ok: true }, 200, null);
+  }
+
+  if (!origin || !allowedOrigins.has(origin)) return response({ error: "Origin not allowed" }, 403, null);
 
   const client = createClient(supabaseUrl, requestApiKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  if (payload.type === "test_push") {
+    const authorization = request.headers.get("Authorization");
+    if (!authorization?.startsWith("Bearer ")) {
+      return response({ error: "Authentication required" }, 401, origin);
+    }
+
+    const userClient = createClient(supabaseUrl, requestApiKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: userData, error: userError } = await userClient.auth.getUser();
+    if (userError || !userData.user) {
+      return response({ error: "Authentication required" }, 401, origin);
+    }
+
+    const { data: notificationId, error: testError } = await userClient.rpc(
+      "create_admin_push_test_notification",
+    );
+    if (testError || typeof notificationId !== "string" || !uuidPattern.test(notificationId)) {
+      if (testError?.code === "P0002") {
+        return response({ error: "No active push subscription", errorCode: "NO_ACTIVE_SUBSCRIPTION" }, 409, origin);
+      }
+      if (testError?.code === "42501") {
+        return response({ error: "Authorization denied", errorCode: "NOT_AUTHORIZED" }, 403, origin);
+      }
+      console.error("BUSNET test push notification could not be created", {
+        errorCode: testError?.code ?? "invalid_notification_id",
+      });
+      return response({ error: "Test push could not be created" }, 503, origin);
+    }
+
+    const result = await dispatchAdminNotificationPush(supabaseUrl, notificationId);
+    return response({ ok: true, notificationId, ...result }, 200, origin);
+  }
+
   if (payload.type === "consent") {
     const consent = normalizeConsent(payload);
     if (!consent) return response({ error: "Invalid consent request" }, 400, origin);
+    const activityVersion = validString(Deno.env.get("MARKETING_ACTIVITY_VERSION"), 32);
+    const activityMetadataEnabled = Boolean(
+      activityVersion
+        && consent.analyticsConsent
+        && (consent.version.endsWith(`.${activityVersion}`)
+          || consent.version.endsWith(`.${activityVersion}.geo-v1`)),
+    );
     const { data, error } = await client.rpc("marketing_record_consent", {
       p_session_id: consent.sessionId,
       p_analytics_consent: consent.analyticsConsent,
@@ -315,6 +562,8 @@ Deno.serve(async (request) => {
       p_utm_content: consent.utmContent,
       p_fbclid: consent.fbclid,
       p_gclid: consent.gclid,
+      p_referrer_host: activityMetadataEnabled ? consent.referrerHost : null,
+      p_device_type: activityMetadataEnabled ? consent.deviceType : null,
     });
     if (error) {
       console.error("Marketing consent write failed", { errorCode: error.code });

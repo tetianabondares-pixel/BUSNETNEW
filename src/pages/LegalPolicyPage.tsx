@@ -52,7 +52,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Мета та правова підстава",
           paragraphs: [
-            "Дані, необхідні для бронювання, обробляються для дій на запит пасажира до укладення договору та організації поїздки; окремі записи можуть зберігатися для виконання юридичних обов’язків. Перевізник відповідає за виконання поїздки та може обробляти дані згідно зі своєю політикою. BUSNET використовує Google Analytics 4 через Google Tag Manager для необов’язкової статистики відвідувань і воронки бронювання лише після згоди на аналітику. Meta Pixel і рекламне відстеження не ввімкнені; згоду можна відкликати в налаштуваннях cookies.",
+            "Дані, необхідні для бронювання, обробляються для дій на запит пасажира до укладення договору та організації поїздки; окремі записи можуть зберігатися для виконання юридичних обов’язків. Перевізник відповідає за виконання поїздки та може обробляти дані згідно зі своєю політикою. BUSNET використовує Google Analytics 4 через Google Tag Manager для необов’язкової статистики відвідувань і воронки бронювання лише після згоди на аналітику. За окремо версійованої згоди власна аналітика також зберігає псевдонімізовану сесію, домен джерела переходу та загальну категорію пристрою. Якщо зазначено в банері згоди, BUSNET також зберігає приблизні місто та країну, визначені Vercel за IP-адресою; сесії видаляються приблизно через 30 днів. IP-адреси й точна геолокація не зберігаються в аналітичних записах; особисті дані пасажирів до аналітики не передаються. Meta Pixel і рекламне відстеження не ввімкнені; згоду можна відкликати в налаштуваннях cookies.",
           ],
         },
         {
@@ -64,7 +64,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Сервіси та одержувачі",
           paragraphs: [
-            "Після створення бронювання оператор вручну передає обраному перевізнику лише необхідні дані: ім’я, телефон, маршрут, дату та кількість пасажирів. Автоматичного передавання даних бронювання перевізнику немає. Дані BUSNET зберігаються в Supabase; основний регіон проєкту — West EU (Ireland). Сайт розміщується через Vercel. Якщо ви дали згоду на аналітику, Google Analytics 4 через Google Tag Manager отримує дані про перегляди публічних сторінок і вибрані події пошуку та бронювання; імена, email і телефони пасажирів до GA4 не передаються.",
+            "Після створення бронювання оператор вручну передає обраному перевізнику лише необхідні дані: ім’я, телефон, маршрут, дату та кількість пасажирів. Автоматичного передавання даних бронювання перевізнику немає. Дані BUSNET зберігаються в Supabase; основний регіон проєкту — West EU (Ireland). Сайт розміщується через Vercel. Якщо ви дали згоду на аналітику, Google Analytics 4 через Google Tag Manager отримує дані про перегляди публічних сторінок і вибрані події пошуку та бронювання; імена, email і телефони пасажирів до GA4 не передаються. За окремо версійованої згоди BUSNET зберігає домен джерела переходу й загальну категорію пристрою, але не повну адресу переходу, IP-адресу чи точну геолокацію в аналітичних записах.",
           ],
         },
         {
@@ -101,7 +101,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
           title: "Категорії технологій",
           paragraphs: [
             "Для гостьового бронювання сайт використовує localStorage, щоб зберегти номер бронювання, claim-токен і контактні дані для подальшого приєднання бронювання до облікового запису.",
-            "Google Analytics 4 через Google Tag Manager використовується лише для необов’язкової аналітики після вашої згоди. Вона вимірює перегляди публічних сторінок і вибрані події пошуку та бронювання; ім’я, email і телефон пасажира до GA4 не передаються. Meta Pixel і рекламне відстеження не ввімкнені.",
+            "Google Analytics 4 через Google Tag Manager використовується лише для необов’язкової аналітики після вашої згоди. Вона вимірює перегляди публічних сторінок і вибрані події пошуку та бронювання; ім’я, email і телефон пасажира до GA4 не передаються. За окремої версії згоди BUSNET також зберігає домен джерела переходу та загальну категорію пристрою. Якщо зазначено в банері згоди, приблизні місто та країна визначаються Vercel за IP-адресою; сесії видаляються приблизно через 30 днів. IP-адреси, повний URL переходу та точна геолокація не зберігаються в аналітичних записах. Meta Pixel і рекламне відстеження не ввімкнені.",
           ],
         },
         {
@@ -195,7 +195,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Purposes and legal bases",
           paragraphs: [
-            "Data needed for a booking is processed to take steps at the passenger's request before a contract and to arrange the trip; certain records may be retained to meet legal obligations. The carrier is responsible for operating the trip and may process data under its own privacy notice. BUSNET uses Google Analytics 4 through Google Tag Manager for optional visit and booking-funnel statistics only after analytics consent. Meta Pixel and advertising tracking are not enabled; consent can be withdrawn in cookie settings.",
+            "Data needed for a booking is processed to take steps at the passenger's request before a contract and to arrange the trip; certain records may be retained to meet legal obligations. The carrier is responsible for operating the trip and may process data under its own privacy notice. BUSNET uses Google Analytics 4 through Google Tag Manager for optional visit and booking-funnel statistics only after analytics consent. With a separately versioned consent, first-party analytics also stores a pseudonymous session, referring domain, and broad device category. When disclosed in the consent banner, BUSNET also stores an approximate city and country inferred by Vercel from the IP address; sessions are deleted after approximately 30 days. IP addresses and precise location are not stored in analytics records, and passenger personal data is not sent to analytics. Meta Pixel and advertising tracking are not enabled; consent can be withdrawn in cookie settings.",
           ],
         },
         {
@@ -207,7 +207,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Services and recipients",
           paragraphs: [
-            "After a booking is created, the operator manually provides the selected carrier with only the information needed for the trip: passenger name, phone, route, travel date, and passenger count. Booking data is not automatically sent to the carrier. BUSNET data is stored using Supabase; the project's main region is West EU (Ireland). The website is hosted through Vercel. If you consent to analytics, Google Analytics 4 through Google Tag Manager receives public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4.",
+            "After a booking is created, the operator manually provides the selected carrier with only the information needed for the trip: passenger name, phone, route, travel date, and passenger count. Booking data is not automatically sent to the carrier. BUSNET data is stored using Supabase; the project's main region is West EU (Ireland). The website is hosted through Vercel. If you consent to analytics, Google Analytics 4 through Google Tag Manager receives public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4. With a separately versioned consent, BUSNET stores the referring domain and broad device category, but not the full referrer URL, IP address, or precise location in analytics records.",
           ],
         },
         {
@@ -244,7 +244,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
           title: "Technology categories",
           paragraphs: [
             "For a guest booking, the website uses localStorage to keep the booking number, claim token, and contact details so the booking can later be linked to an account.",
-            "Google Analytics 4 through Google Tag Manager is used for optional analytics only after your consent. It measures public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4. Meta Pixel and advertising tracking are not enabled.",
+            "Google Analytics 4 through Google Tag Manager is used for optional analytics only after your consent. It measures public-page views and selected search and booking events; passenger names, email addresses, and phone numbers are not sent to GA4. With a separately versioned consent, BUSNET also stores the referring domain and broad device category. When disclosed in the consent banner, approximate city and country are inferred by Vercel from the IP address; sessions are deleted after approximately 30 days. IP addresses, full referrer URLs, and precise location are not stored in analytics records. Meta Pixel and advertising tracking are not enabled.",
           ],
         },
         {
@@ -338,7 +338,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Finalità e basi giuridiche",
           paragraphs: [
-            "I dati necessari alla prenotazione sono trattati per dare seguito alla richiesta del passeggero prima della conclusione del contratto e organizzare il viaggio; alcuni dati possono essere conservati per adempiere agli obblighi di legge. Il vettore è responsabile dell'esecuzione del viaggio e può trattare i dati secondo la propria informativa. BUSNET utilizza Google Analytics 4 tramite Google Tag Manager per statistiche facoltative sulle visite e sul percorso di prenotazione solo dopo il consenso all'analisi. Meta Pixel e il tracciamento pubblicitario non sono attivi; il consenso può essere revocato nelle impostazioni cookie.",
+            "I dati necessari alla prenotazione sono trattati per dare seguito alla richiesta del passeggero prima della conclusione del contratto e organizzare il viaggio; alcuni dati possono essere conservati per adempiere agli obblighi di legge. Il vettore è responsabile dell'esecuzione del viaggio e può trattare i dati secondo la propria informativa. BUSNET utilizza Google Analytics 4 tramite Google Tag Manager per statistiche facoltative sulle visite e sul percorso di prenotazione solo dopo il consenso all'analisi. Con una versione del consenso distinta, l'analisi proprietaria conserva anche una sessione pseudonimizzata, il dominio di provenienza e la categoria generale del dispositivo. Se indicato nel banner del consenso, BUSNET conserva anche città e paese approssimativi ricavati da Vercel dall'indirizzo IP; le sessioni vengono eliminate dopo circa 30 giorni. IP e posizione precisa non vengono conservati nei dati analitici; i dati personali dei passeggeri non vengono inviati all'analisi. Meta Pixel e il tracciamento pubblicitario non sono attivi; il consenso può essere revocato nelle impostazioni cookie.",
           ],
         },
         {
@@ -350,7 +350,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
         {
           title: "Servizi e destinatari",
           paragraphs: [
-            "Dopo la creazione della prenotazione, l'operatore comunica manualmente al vettore scelto solo i dati necessari al viaggio: nome del passeggero, telefono, tratta, data e numero di passeggeri. I dati della prenotazione non vengono inviati automaticamente al vettore. I dati BUSNET sono conservati tramite Supabase; la regione principale del progetto è West EU (Irlanda). Il sito è ospitato tramite Vercel. Se acconsenti all'analisi, Google Analytics 4 tramite Google Tag Manager riceve visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4.",
+            "Dopo la creazione della prenotazione, l'operatore comunica manualmente al vettore scelto solo i dati necessari al viaggio: nome del passeggero, telefono, tratta, data e numero di passeggeri. I dati della prenotazione non vengono inviati automaticamente al vettore. I dati BUSNET sono conservati tramite Supabase; la regione principale del progetto è West EU (Irlanda). Il sito è ospitato tramite Vercel. Se acconsenti all'analisi, Google Analytics 4 tramite Google Tag Manager riceve visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4. Con una versione del consenso distinta, BUSNET conserva anche il dominio di provenienza e la categoria generale del dispositivo, ma non l'URL completo, l'indirizzo IP o la posizione precisa nei dati analitici.",
           ],
         },
         {
@@ -387,7 +387,7 @@ const POLICY_COPY: Record<Locale, Record<PolicyKind, PolicyCopy>> = {
           title: "Tecnologie utilizzate",
           paragraphs: [
             "Per una prenotazione ospite, il sito utilizza localStorage per conservare numero della prenotazione, token di richiesta e dati di contatto, così da collegare successivamente la prenotazione a un account.",
-            "Google Analytics 4 tramite Google Tag Manager viene utilizzato per statistiche facoltative solo dopo il tuo consenso. Misura le visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4. Meta Pixel e il tracciamento pubblicitario non sono attivi.",
+            "Google Analytics 4 tramite Google Tag Manager viene utilizzato per statistiche facoltative solo dopo il tuo consenso. Misura le visualizzazioni delle pagine pubbliche e alcuni eventi di ricerca e prenotazione; nome, email e telefono dei passeggeri non vengono inviati a GA4. Con una versione del consenso distinta, BUSNET salva anche il dominio di provenienza e la categoria generale del dispositivo. Se indicato nel banner del consenso, città e paese approssimativi sono ricavati da Vercel dall'indirizzo IP; le sessioni vengono eliminate dopo circa 30 giorni. IP, URL completi di provenienza e posizione precisa non vengono conservati nei dati analitici. Meta Pixel e il tracciamento pubblicitario non sono attivi.",
           ],
         },
         {

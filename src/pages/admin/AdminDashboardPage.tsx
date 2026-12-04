@@ -68,17 +68,17 @@ import {
 } from "@/lib/adminPassengerAssistant";
 import { useTheme } from "@/theme";
 import { AssistantCapabilitiesPanel } from "@/pages/admin/AssistantCapabilitiesPanel";
-import { AdminOverviewCharts } from "@/pages/admin/AdminOverviewCharts";
 import { BusiProfilePanel, BusiProfilePeek, useBusiProfileData } from "@/pages/admin/BusiProfile";
 import { KnowledgeCenterPanel } from "@/pages/admin/KnowledgeCenterPanel";
 import { useTouchGestures } from "@/lib/useTouchGestures";
 import { blogLabels } from "@/features/blog/blog-labels";
 import { BlogAdminRouteGuard } from "@/features/blog/BlogAdminRouteGuard";
+import { BlogDropdown } from "@/features/blog/BlogDropdown";
 import { SupabaseBlogRepository } from "@/features/blog/supabase-blog-repository";
 import { BusnetLoadingScreen } from "@/components/BusnetLoadingScreen";
 import "./AdminDashboardPage.css";
 
-type Tab = "overview" | "bookings" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings" | "marketing";
+type Tab = "overview" | "bookings" | "notifications" | "passengers" | "cancellations" | "catalog" | "routes" | "locations" | "popular" | "content" | "blog" | "audit" | "settings" | "marketing";
 type AdminRole = "super_admin" | "admin" | "content_manager" | "support" | "provider_operator" | "marketing_analyst";
 type AdminNavGroupId = "home" | "operations" | "routeNetwork" | "contentMedia" | "businessGrowth" | "system";
 type DataSection = "stats" | "bookings" | "passengers" | "cancellations" | "providerLogs" | "routes" | "locations" | "popularRoutes" | "publicContent" | "auditLogs" | "settings" | "notifications";
@@ -92,7 +92,7 @@ const ADMIN_NAV_GROUPS: Array<{
   tabs: Tab[];
 }> = [
   { id: "home", translationKey: "admin.navigationGroups.home", icon: LayoutDashboard, tabs: ["overview"] },
-  { id: "operations", translationKey: "admin.navigationGroups.operations", icon: TicketCheck, tabs: ["bookings", "passengers", "cancellations"] },
+  { id: "operations", translationKey: "admin.navigationGroups.operations", icon: TicketCheck, tabs: ["bookings", "notifications", "passengers", "cancellations"] },
   { id: "routeNetwork", translationKey: "admin.navigationGroups.routeNetwork", icon: MapIcon, tabs: ["catalog", "routes", "locations", "popular"] },
   { id: "contentMedia", translationKey: "admin.navigationGroups.contentMedia", icon: FileText, tabs: ["content", "blog"] },
   { id: "businessGrowth", translationKey: "admin.navigationGroups.businessGrowth", icon: Activity, tabs: ["marketing"] },
@@ -121,6 +121,7 @@ function readExpandedAdminNavGroups(): AdminNavGroupId[] {
 
 const ADMIN_PATHS: Record<string, Tab> = {
   "/admin/bookings": "bookings",
+  "/admin/notifications": "notifications",
   "/admin/passengers": "passengers",
   "/admin/cancellations": "cancellations",
   "/admin/catalog": "catalog",
@@ -135,10 +136,10 @@ const ADMIN_PATHS: Record<string, Tab> = {
 };
 
 const ROLE_TABS: Record<AdminRole, Tab[]> = {
-  super_admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
-  admin: ["overview", "bookings", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
+  super_admin: ["overview", "bookings", "notifications", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
+  admin: ["overview", "bookings", "notifications", "passengers", "cancellations", "catalog", "routes", "locations", "popular", "content", "blog", "audit", "settings", "marketing"],
   content_manager: ["locations", "popular", "content", "blog"],
-  support: ["overview", "bookings", "passengers", "cancellations", "audit"],
+  support: ["overview", "bookings", "notifications", "passengers", "cancellations", "audit"],
   provider_operator: ["catalog", "routes", "locations"],
   marketing_analyst: ["marketing"],
 };
@@ -146,6 +147,7 @@ const ROLE_TABS: Record<AdminRole, Tab[]> = {
 const TAB_PATHS: Record<Tab, string> = {
   overview: "/admin",
   bookings: "/admin/bookings",
+  notifications: "/admin/notifications",
   passengers: "/admin/passengers",
   cancellations: "/admin/cancellations",
   catalog: "/admin/catalog",
@@ -326,13 +328,14 @@ type BookingDashboardSummary = {
 
 type AdminNotification = {
   id: string;
-  type: "new_booking" | "cancellation_request" | "booking_status" | "new_visitor";
+  type: "new_booking" | "new_passenger" | "cancellation_request" | "booking_status" | "booking_error" | "new_visitor" | "route_request" | "push_test";
   booking_id: string | null;
   passenger_id: string | null;
   title: string;
   message: string;
   metadata: Record<string, unknown>;
   read_at: string | null;
+  dismissed_at: string | null;
   created_at: string;
 };
 
@@ -733,7 +736,10 @@ export function AdminDashboardPage() {
   const [passengerPage, setPassengerPage] = useState(0);
   const [passengerTotal, setPassengerTotal] = useState(0);
   const [cancellations, setCancellations] = useState<CancellationRow[]>([]);
+  const [cancellationsLoading, setCancellationsLoading] = useState(false);
+  const cancellationLoadRequestRef = useRef(0);
   const [cancellationSearch, setCancellationSearch] = useState("");
+  const [cancellationOpenOnly, setCancellationOpenOnly] = useState(false);
   const [cancellationResolutionNote, setCancellationResolutionNote] = useState("");
   const [supportAgents, setSupportAgents] = useState<SupportAgent[]>([]);
   const [providerLogs, setProviderLogs] = useState<ProviderLogRow[]>([]);
@@ -766,6 +772,15 @@ export function AdminDashboardPage() {
   const [contentMessage, setContentMessage] = useState("");
   const [selectedContentId, setSelectedContentId] = useState("");
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [overviewUnreadCount, setOverviewUnreadCount] = useState<number | null>(null);
+  const [overviewVisitors, setOverviewVisitors] = useState<number | null>(null);
+  const unreadCountRequestRef = useRef(0);
+  const [notificationsHasMore, setNotificationsHasMore] = useState(false);
+  const [notificationsLoadingMore, setNotificationsLoadingMore] = useState(false);
+  const [notificationSearch, setNotificationSearch] = useState("");
+  const [notificationTypeFilter, setNotificationTypeFilter] = useState<"all" | AdminNotification["type"]>("all");
+  const [notificationDateFilter, setNotificationDateFilter] = useState<"all" | "today" | "week" | "month">("all");
+  const [notificationFiltersOpen, setNotificationFiltersOpen] = useState(false);
   const [robotPreferences, setRobotPreferences] = useState<RobotPreferences>(readRobotPreferences);
   const [robotSettingsDraft, setRobotSettingsDraft] = useState<RobotPreferences>(robotPreferences);
   const robotPreferencesOnLoadRef = useRef(robotPreferences);
@@ -837,7 +852,6 @@ export function AdminDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [expandedNavGroups, setExpandedNavGroups] = useState<AdminNavGroupId[]>(readExpandedAdminNavGroups);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
 
   // Mobile Touch Gestures
   const topBarRef = useTouchGestures<HTMLDivElement>({
@@ -1211,9 +1225,9 @@ export function AdminDashboardPage() {
       setRole(profile.role as AdminRole);
       setAuthorized(true);
       const roleSections: Partial<Record<AdminRole, Array<() => Promise<void>>>> = {
-        super_admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
-        admin: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
-        support: [loadStats, loadBookings, loadNotifications, loadPassengers, loadCancellations, loadSupportAgents, loadAuditLogs],
+        super_admin: [loadOverviewStats, loadOverviewVisitors, loadBookings, loadNotifications, loadUnreadNotificationsCount, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
+        admin: [loadOverviewStats, loadOverviewVisitors, loadBookings, loadNotifications, loadUnreadNotificationsCount, loadPassengers, loadCancellations, loadSupportAgents, loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations, loadPopularRoutes, loadPublicContent, loadAuditLogs, loadSettings],
+        support: [loadOverviewStats, loadBookings, loadNotifications, loadUnreadNotificationsCount, loadPassengers, loadCancellations, loadSupportAgents, loadAuditLogs],
         content_manager: [loadLocations, loadPopularRoutes, loadPublicContent],
         provider_operator: [loadProviderLogs, loadProviderLogSummary, loadRoutes, loadLocations],
       };
@@ -1233,8 +1247,9 @@ export function AdminDashboardPage() {
         { event: "INSERT", schema: "public", table: "admin_notifications" },
         (payload) => {
           const notification = payload.new as unknown as AdminNotification;
+          void loadUnreadNotificationsCount();
           setNotifications((current) =>
-            [notification, ...current.filter((item) => item.id !== notification.id)].slice(0, 30),
+            [notification, ...current.filter((item) => item.id !== notification.id)],
           );
           setActionMessage(notification.message);
           if (notification.type === "new_booking") refreshBookingDataRef.current();
@@ -1243,6 +1258,7 @@ export function AdminDashboardPage() {
               body: notification.message,
               icon: "/icons/busnet-192.png",
               tag: notification.id,
+              silent: false,
             });
           }
         },
@@ -1251,7 +1267,20 @@ export function AdminDashboardPage() {
     return () => { void supabase.removeChannel(channel); };
   }, [authorized]);
 
-  const loadStats = async () => {
+  const loadOverviewStats = async () => {
+    const [pending, cancellations] = await Promise.all([
+      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      supabase.from("booking_cancellation_requests").select("id", { count: "exact", head: true }).in("status", ["new", "in_progress"]),
+    ]);
+    setLoadErrors((current) => ({ ...current, stats: pending.error || cancellations.error ? t("admin.loadFailed") : undefined }));
+    setStats((current) => ({
+      ...current,
+      pending: pending.error ? null : pending.count,
+      cancellations: cancellations.error ? null : cancellations.count,
+    }));
+  };
+
+  const loadStats = async (currentRole: AdminRole | "" = role) => {
     const results = await Promise.all([
       supabase.from("bookings").select("id", { count: "exact", head: true }),
       supabase.from("bookings").select("id", { count: "exact", head: true }).eq("status", "pending"),
@@ -1264,7 +1293,7 @@ export function AdminDashboardPage() {
       supabase.from("locations").select("id", { count: "exact", head: true }).eq("active", true),
       supabase.from("routes").select("id", { count: "exact", head: true }).eq("active", true),
       supabase.from("provider_route_schedules").select("id", { count: "exact", head: true }).eq("active", true),
-      ["super_admin", "admin", "provider_operator"].includes(role)
+      ["super_admin", "admin", "provider_operator"].includes(currentRole)
         ? supabase.from("provider_request_logs").select("id", { count: "exact", head: true }).eq("status", "error")
         : Promise.resolve({ count: null, error: null }),
       supabase.rpc("admin_booking_dashboard_summary"),
@@ -1287,6 +1316,43 @@ export function AdminDashboardPage() {
       schedules: results[10].error ? null : results[10].count,
       providerErrors: results[11].error ? null : results[11].count,
     });
+  };
+
+  const loadOverviewVisitors = async () => {
+    const config = window.BUSNET_MARKETING_CONFIG;
+    if (!config?.privacyPolicyUrl || !config.consentVersion || !config.supabaseUrl || !config.publishableKey) {
+      setOverviewVisitors(null);
+      return;
+    }
+    const { start } = getLocalDayIsoRange();
+    const { data, error } = await supabase.rpc("marketing_dashboard_report", {
+      p_from: start,
+      p_to: new Date().toISOString(),
+    });
+    const visitors = data && typeof data === "object" && "metrics" in data
+      && data.metrics && typeof data.metrics === "object" && "visitors" in data.metrics
+      ? data.metrics.visitors : null;
+    if (error || typeof visitors !== "number" || !Number.isFinite(visitors)) {
+      console.error("Overview visitor report could not be loaded", error?.code ?? "invalid response");
+      setOverviewVisitors(null);
+      return;
+    }
+    setOverviewVisitors(visitors);
+  };
+
+  const loadUnreadNotificationsCount = async () => {
+    const requestId = ++unreadCountRequestRef.current;
+    const { count, error } = await supabase.from("admin_notifications")
+      .select("id", { count: "exact", head: true })
+      .is("dismissed_at", null)
+      .is("read_at", null);
+    if (requestId !== unreadCountRequestRef.current) return;
+    if (error || count === null) {
+      console.error("Unread notifications count could not be loaded", error?.code ?? "missing count");
+      setOverviewUnreadCount(null);
+      return;
+    }
+    setOverviewUnreadCount(count);
   };
 
   const loadBookings = async () => {
@@ -1340,16 +1406,58 @@ export function AdminDashboardPage() {
   const loadNotifications = async () => {
     const { data, error } = await supabase
       .from("admin_notifications")
-      .select("id,type,booking_id,passenger_id,title,message,metadata,read_at,created_at")
+      .select("id,type,booking_id,passenger_id,title,message,metadata,read_at,dismissed_at,created_at")
+      .is("dismissed_at", null)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(30);
     if (error || !data) {
-      setLoadErrors((current) => ({ ...current, notifications: t("admin.loadFailed") }));
+      if (error) console.error("Admin notification history could not be loaded", error.code);
+      const message = error && ["42703", "PGRST204"].includes(error.code)
+        ? t("admin.notificationsMigrationRequired")
+        : t("admin.loadFailed");
+      setLoadErrors((current) => ({ ...current, notifications: message }));
       setNotifications([]);
+      setNotificationsHasMore(false);
       return;
     }
     setLoadErrors((current) => ({ ...current, notifications: undefined }));
     setNotifications(data as unknown as AdminNotification[]);
+    setNotificationsHasMore(data.length === 30);
+  };
+
+  const loadMoreNotifications = async () => {
+    if (!notificationsHasMore || notificationsLoadingMore) return;
+    setNotificationsLoadingMore(true);
+    try {
+      const { data, error } = await supabase
+        .from("admin_notifications")
+        .select("id,type,booking_id,passenger_id,title,message,metadata,read_at,dismissed_at,created_at")
+        .is("dismissed_at", null)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(notifications.length, notifications.length + 29);
+      if (error || !data) {
+        if (error) console.error("Admin notification history could not be loaded", error.code);
+        setActionMessage(error && ["42703", "PGRST204"].includes(error.code)
+          ? t("admin.notificationsMigrationRequired")
+          : t("admin.loadFailed"));
+        return;
+      }
+
+      setNotifications((current) => {
+        const currentIds = new Set(current.map((item) => item.id));
+        const olderNotifications = (data as unknown as AdminNotification[])
+          .filter((item) => !currentIds.has(item.id));
+        return [...current, ...olderNotifications];
+      });
+      setNotificationsHasMore(data.length === 30);
+    } catch (error) {
+      console.error("Admin notification history could not be loaded", error);
+      setActionMessage(t("admin.loadFailed"));
+    } finally {
+      setNotificationsLoadingMore(false);
+    }
   };
 
   const loadPassengers = async () => {
@@ -1374,11 +1482,17 @@ export function AdminDashboardPage() {
   };
 
   const loadCancellations = async () => {
-    const { data, error } = await supabase
+    const requestId = ++cancellationLoadRequestRef.current;
+    setCancellationsLoading(true);
+    let query = supabase
       .from("booking_cancellation_requests")
-      .select("id,booking_id,passenger_id,reason,status,resolution,resolution_note,assigned_to,created_at")
+      .select("id,booking_id,passenger_id,reason,status,resolution,resolution_note,assigned_to,created_at");
+    if (cancellationOpenOnly) query = query.in("status", ["new", "in_progress"]);
+    const { data, error } = await query
       .order("created_at", { ascending: true })
       .limit(200);
+    if (requestId !== cancellationLoadRequestRef.current) return;
+    setCancellationsLoading(false);
     if (error || !data) {
       setLoadErrors((current) => ({ ...current, cancellations: t("admin.loadFailed") }));
       setCancellations([]);
@@ -1869,6 +1983,12 @@ export function AdminDashboardPage() {
     setHubOpen(true);
   };
 
+  const openNotificationsPage = () => {
+    setHubOpen(false);
+    setBusiProfilePeekOpen(false);
+    navigate(TAB_PATHS.notifications);
+  };
+
   const openBusiProfile = () => {
     openBusiPanel("profile");
     void busiProfileData.ensureLoaded();
@@ -2159,6 +2279,11 @@ export function AdminDashboardPage() {
   ]);
 
   useEffect(() => {
+    if (loading || !authorized || !["super_admin", "admin", "support"].includes(role)) return;
+    if (["bookings", "passengers", "catalog", "routes", "locations"].includes(tab)) void loadStats();
+  }, [authorized, loading, role, tab]);
+
+  useEffect(() => {
     if (loading || !authorized || tab !== "bookings" || !["super_admin", "admin", "support"].includes(role)) return;
     void loadBookingFacets();
   }, [authorized, loading, role, tab]);
@@ -2171,8 +2296,30 @@ export function AdminDashboardPage() {
   }, [authorized, loading, passengerLocaleFilter, passengerPage, passengerSearch, role, tab]);
 
   useEffect(() => {
+    if (loading || !authorized || tab !== "cancellations") return;
+    void loadCancellations();
+  }, [authorized, cancellationOpenOnly, loading, tab]);
+
+  useEffect(() => {
+    if (loading || !authorized || tab !== "overview") return;
+    const operationalTimer = window.setInterval(() => {
+      void loadOverviewStats();
+      void loadUnreadNotificationsCount();
+      if (role === "admin" || role === "super_admin") void loadProviderLogSummary();
+    }, 60_000);
+    const analyticsTimer = window.setInterval(() => {
+      if (role === "admin" || role === "super_admin") void loadOverviewVisitors();
+    }, 300_000);
+    return () => {
+      window.clearInterval(operationalTimer);
+      window.clearInterval(analyticsTimer);
+    };
+  }, [authorized, loading, role, tab]);
+
+  useEffect(() => {
     refreshBookingDataRef.current = () => {
-      void loadStats();
+      if (tab === "overview") void loadOverviewStats();
+      else void loadStats();
       if (tab === "bookings" || tab === "overview") void loadBookings();
     };
   });
@@ -2484,18 +2631,64 @@ export function AdminDashboardPage() {
             : item,
         ),
       );
+      void loadUnreadNotificationsCount();
     }
     setHubOpen(false);
-    if (notification.booking_id) {
+    if (notification.type === "cancellation_request") {
+      openCancellationQueue();
+    } else if (notification.booking_id) {
       const booking = bookings.find((item) => item.id === notification.booking_id);
       if (booking) openBooking(booking);
       else {
         await loadBookings();
         navigate("/admin/bookings");
       }
-    } else if (notification.type === "new_visitor") {
-      navigate("/admin/marketing");
+    } else if (notification.type === "new_visitor" && role !== "support") {
+      const sessionId = notification.metadata?.marketing_session_id;
+      navigate("/admin/marketing", {
+        state: typeof sessionId === "string" ? { visitorSessionId: sessionId } : null,
+      });
+    } else if (notification.type === "new_passenger") {
+      navigate(TAB_PATHS.passengers);
+    } else {
+      openNotificationsPage();
     }
+  };
+
+  const dismissNotification = async (notification: AdminNotification) => {
+    const { error } = await supabase.rpc("dismiss_admin_notification", {
+      p_notification_id: notification.id,
+    });
+    if (error) {
+      console.error("Admin notification could not be dismissed", error.code);
+      setActionMessage(t("admin.actionFailed"));
+      return;
+    }
+    setNotifications((current) => current.filter((item) => item.id !== notification.id));
+    void loadUnreadNotificationsCount();
+  };
+
+  const markAllNotificationsRead = async () => {
+    const unread = notifications.filter((item) => !item.read_at);
+    const results = await Promise.allSettled(
+      unread.map((item) => supabase.rpc("mark_admin_notification_read", { p_notification_id: item.id })),
+    );
+    const failedIds = new Set(
+      results.flatMap((result, index) =>
+        result.status === "rejected" || result.value.error ? [unread[index].id] : [],
+      ),
+    );
+    const succeededIds = new Set(
+      results.flatMap((result, index) =>
+        result.status === "fulfilled" && !result.value.error ? [unread[index].id] : [],
+      ),
+    );
+    const readAt = new Date().toISOString();
+    setNotifications((current) =>
+      current.map((item) => succeededIds.has(item.id) ? { ...item, read_at: item.read_at ?? readAt } : item),
+    );
+    void loadUnreadNotificationsCount();
+    if (failedIds.size > 0) setActionMessage(t("admin.actionFailed"));
   };
 
   const savePassengerInteraction = async () => {
@@ -2701,6 +2894,7 @@ export function AdminDashboardPage() {
   const filteredPassengers = passengers;
 
   const filteredCancellations = cancellations.filter((request) => {
+    if (cancellationOpenOnly && request.status === "resolved") return false;
     const query = cancellationSearch.trim().toLowerCase();
     if (!query) return true;
     return [request.reason, request.status, request.booking_id]
@@ -2817,6 +3011,7 @@ export function AdminDashboardPage() {
   const allNavItems: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard; roles: AdminRole[] }> = [
     { id: "overview", label: t("admin.tabs.overview"), icon: LayoutDashboard, roles: ["super_admin", "admin", "support"] },
     { id: "bookings", label: t("admin.tabs.bookings"), icon: TicketCheck, roles: ["super_admin", "admin", "support"] },
+    { id: "notifications", label: t("admin.notifications"), icon: Bell, roles: ["super_admin", "admin", "support"] },
     { id: "passengers", label: t("admin.tabs.passengers"), icon: Users, roles: ["super_admin", "admin", "support"] },
     { id: "cancellations", label: t("admin.tabs.cancellations"), icon: TicketCheck, roles: ["super_admin", "admin", "support"] },
     { id: "catalog", label: t("admin.tabs.catalog"), icon: RefreshCw, roles: ["super_admin", "admin", "provider_operator"] },
@@ -2846,7 +3041,67 @@ export function AdminDashboardPage() {
       groups.includes(groupId) ? groups.filter((id) => id !== groupId) : [...groups, groupId],
     );
   };
-  const unreadNotificationCount = notifications.filter((item) => !item.read_at).length;
+  const unreadNotificationCount = notifications.filter((item) => !item.read_at && !item.dismissed_at).length;
+  const activeNotificationFilters = Number(!!notificationSearch.trim())
+    + Number(notificationTypeFilter !== "all")
+    + Number(notificationDateFilter !== "all");
+  const notificationDateCutoff = (() => {
+    if (notificationDateFilter === "all") return null;
+    if (notificationDateFilter === "today") {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return today.getTime();
+    }
+    return Date.now() - (notificationDateFilter === "week" ? 7 : 30) * 24 * 60 * 60 * 1000;
+  })();
+  const filteredNotifications = notifications.filter((notification) => {
+    const query = notificationSearch.trim().toLocaleLowerCase();
+    return (notificationTypeFilter === "all" || notification.type === notificationTypeFilter)
+      && (!query || `${notification.title} ${notification.message}`.toLocaleLowerCase().includes(query))
+      && (notificationDateCutoff === null || new Date(notification.created_at).getTime() >= notificationDateCutoff);
+  });
+  const notificationTypeOptions = [
+    { value: "all", label: t("admin.allNotificationTypes") },
+    { value: "new_booking", label: t("admin.notificationTypeBooking") },
+    { value: "new_passenger", label: t("admin.notificationTypePassenger") },
+    { value: "cancellation_request", label: t("admin.notificationTypeCancellation") },
+    { value: "booking_status", label: t("admin.notificationTypeStatus") },
+    { value: "booking_error", label: t("admin.notificationTypeBookingError") },
+    { value: "new_visitor", label: t("admin.notificationTypeVisitor") },
+    { value: "route_request", label: t("admin.notificationTypeRouteRequest") },
+    { value: "push_test", label: t("admin.notificationTypePushTest") },
+  ];
+  const notificationDateOptions = [
+    { value: "all", label: t("admin.allNotificationDates") },
+    { value: "today", label: t("admin.notificationToday") },
+    { value: "week", label: t("admin.notificationLastWeek") },
+    { value: "month", label: t("admin.notificationLastMonth") },
+  ];
+  const openPendingBookings = () => {
+    setBookingPage(0);
+    setBookingCategory("all");
+    setBookingStatusFilter("pending");
+    setBookingSearch("");
+    setBookingCreatedFrom("");
+    setBookingCreatedTo("");
+    setBookingDepartureFrom("");
+    setBookingDepartureTo("");
+    setBookingCarrier("");
+    setBookingCurrency("");
+    setBookingMinAmount("");
+    setBookingMaxAmount("");
+    setBookingPassengerCount("");
+    navigate(TAB_PATHS.bookings);
+  };
+  const openCancellationQueue = () => {
+    setCancellationSearch("");
+    setCancellationOpenOnly(true);
+    navigate(TAB_PATHS.cancellations);
+  };
+  const openProviderErrors = () => {
+    applyProviderLogFilter("errors");
+    navigate(TAB_PATHS.catalog);
+  };
   const providerLogGroups = groupProviderLogs(providerLogs);
   const providerLogPageSize = providerLogHistoryExpanded ? 25 : 10;
   const formatProviderLogDate = (value: string) => new Date(value).toLocaleString(i18n.language);
@@ -2945,7 +3200,7 @@ export function AdminDashboardPage() {
           aria-label="Відкрити меню навігації"
           onClick={() => setMobileMenuOpen(true)}
         >
-          <Menu size={22} />
+          <Menu size={27} strokeWidth={2.2} aria-hidden="true" />
           {unreadNotificationCount > 0 && (
             <span className="admin-dashboard__mobile-badge">{unreadNotificationCount}</span>
           )}
@@ -2971,7 +3226,7 @@ export function AdminDashboardPage() {
             onClick={() => void syncCatalog()}
             disabled={syncing}
           >
-            <RefreshCw size={17} className={syncing ? "is-spinning" : ""} />
+            <RefreshCw size={27} strokeWidth={2.2} className={syncing ? "is-spinning" : ""} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -3588,14 +3843,14 @@ export function AdminDashboardPage() {
                     <>
                       <div className="busnet-hub__overview">
                         <button type="button" onClick={() => navigate("/admin/bookings")}>
-                          <span>Нові</span><strong>{stats.pending ?? 0}</strong>
+                          <span>Нові</span><strong>{stats.pending ?? "—"}</strong>
                         </button>
                         <button type="button" onClick={() => navigate("/admin/cancellations")}>
-                          <span>Скасування</span><strong>{stats.cancellations ?? 0}</strong>
+                          <span>Скасування</span><strong>{stats.cancellations ?? "—"}</strong>
                         </button>
-                        <button type="button" onClick={() => navigate("/admin/audit")}>
-                          <span>Критичні</span><strong>{stats.providerErrors ?? 0}</strong>
-                        </button>
+                        {role !== "support" && <button type="button" onClick={openProviderErrors}>
+                          <span>{t("admin.command.providerErrors")}</span><strong>{providerLogStats.errorsToday ?? "—"}</strong>
+                        </button>}
                       </div>
 
                       <section className="busnet-hub__section">
@@ -3611,22 +3866,20 @@ export function AdminDashboardPage() {
                       <section className="busnet-hub__section">
                         <div className="busnet-hub__section-title">
                           <h4>ОСТАННІ ПОДІЇ</h4>
-                          {unreadCount > 0 && (
+                          <div className="busnet-hub__section-actions">
                             <button
                               type="button"
-                              onClick={() => {
-                                void Promise.all(
-                                  notifications
-                                    .filter((item) => !item.read_at)
-                                    .map((item) => supabase.rpc("mark_admin_notification_read", { p_notification_id: item.id })),
-                                ).then(() => {
-                                  setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
-                                });
-                              }}
+                              onClick={openNotificationsPage}
+                              aria-label="Відкрити всі оповіщення"
                             >
-                              Прочитати всі
+                              Усі <ChevronRight size={14} aria-hidden="true" />
                             </button>
-                          )}
+                            {unreadCount > 0 && (
+                              <button type="button" onClick={() => void markAllNotificationsRead()}>
+                                Прочитати всі
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div className="busnet-hub__notifications">
                           {loadErrors.notifications ? (
@@ -3651,9 +3904,9 @@ export function AdminDashboardPage() {
                       <section className="busnet-hub__section">
                         <h4>СТАН СИСТЕМИ</h4>
                         <div className="busnet-hub__status">
-                          <span><i className="is-online" />Supabase</span>
-                          <span><i className={stats.providerErrors ? "is-warning" : "is-online"} />AL-TRANS</span>
-                          <span><i className="is-online" />Події наживо</span>
+                          <span>Supabase · {t("admin.command.unverified")}</span>
+                          <span>AL-TRANS · {t("admin.command.unverified")}</span>
+                          <span>{t("admin.command.notifications")} · {t("admin.command.unverified")}</span>
                         </div>
                       </section>
 
@@ -3688,103 +3941,88 @@ export function AdminDashboardPage() {
               )}
             </header>
             {loadErrors.stats && <p className="admin-dashboard__error" role="alert">{loadErrors.stats}</p>}
-            <div className={`admin-dashboard__stats${mobileStatsExpanded ? " is-expanded" : ""}`}>
-              <article className="is-neon-blue">
-                <span><Receipt size={18} /></span>
-                <strong>{stats.bookings ?? "—"}</strong>
-                <p>{t("admin.stats.bookings")}</p>
-                <div className="admin-dashboard__stat-bar is-blue" />
-              </article>
-              <article className="is-neon-amber">
-                <span><Clock3 size={18} /></span>
-                <strong>{stats.pending ?? "—"}</strong>
-                <p>{t("admin.stats.pending")}</p>
-                <div className="admin-dashboard__stat-bar is-amber" />
-              </article>
-              <article className="is-neon-emerald">
-                <span><CheckCircle2 size={18} /></span>
-                <strong>{stats.confirmed ?? "—"}</strong>
-                <p>{t("admin.stats.confirmed")}</p>
-                <div className="admin-dashboard__stat-bar is-emerald" />
-              </article>
-              <article className={(stats.providerErrors ?? 0) > 0 ? "is-neon-rose has-alert" : "is-neon-emerald"}>
-                <span><AlertOctagon size={18} /></span>
-                <strong>{stats.providerErrors ?? "—"}</strong>
-                <p>{t("admin.stats.providerErrors")}</p>
-                <div className={`admin-dashboard__stat-bar ${(stats.providerErrors ?? 0) > 0 ? "is-rose" : "is-emerald"}`} />
-              </article>
-
-              {/* Secondary metrics (collapsed by default on mobile, always visible on desktop) */}
-              <article className="is-neon-rose is-secondary">
-                <span><XCircle size={18} /></span>
-                <strong>{stats.cancelled ?? "—"}</strong>
-                <p>{t("admin.stats.cancelled")}</p>
-                <div className="admin-dashboard__stat-bar is-rose" />
-              </article>
-              <article className="is-neon-amber is-secondary">
-                <span><Hourglass size={18} /></span>
-                <strong>{stats.expired ?? "—"}</strong>
-                <p>{t("admin.stats.expired")}</p>
-                <div className="admin-dashboard__stat-bar is-amber" />
-              </article>
-              <article className="is-neon-purple is-secondary">
-                <span><RotateCcw size={18} /></span>
-                <strong>{stats.refunded ?? "—"}</strong>
-                <p>{t("admin.stats.refunded")}</p>
-                <div className="admin-dashboard__stat-bar is-purple" />
-              </article>
-              <article className="is-neon-cyan is-secondary">
-                <span><Users size={18} /></span>
-                <strong>{stats.passengers ?? "—"}</strong>
-                <p>{t("admin.stats.passengers")}</p>
-                <div className="admin-dashboard__stat-bar is-cyan" />
-              </article>
-              <article className="is-neon-rose is-secondary">
-                <span><ShieldAlert size={18} /></span>
-                <strong>{stats.cancellations ?? "—"}</strong>
-                <p>{t("admin.stats.cancellations")}</p>
-                <div className="admin-dashboard__stat-bar is-rose" />
-              </article>
-              <article className="is-neon-cyan is-secondary">
-                <span><MapIcon size={18} /></span>
-                <strong>{stats.locations ?? "—"}</strong>
-                <p>{t("admin.stats.locations")}</p>
-                <div className="admin-dashboard__stat-bar is-cyan" />
-              </article>
-              <article className="is-neon-blue is-secondary">
-                <span><BookOpen size={18} /></span>
-                <strong>{stats.routes ?? "—"}</strong>
-                <p>{t("admin.stats.routes")}</p>
-                <div className="admin-dashboard__stat-bar is-blue" />
-              </article>
-              <article className="is-neon-purple is-secondary">
-                <span><CalendarDays size={18} /></span>
-                <strong>{stats.schedules ?? "—"}</strong>
-                <p>{t("admin.stats.schedules")}</p>
-                <div className="admin-dashboard__stat-bar is-purple" />
-              </article>
-            </div>
-            <button
-              type="button"
-              className="admin-dashboard__stats-toggle"
-              onClick={() => setMobileStatsExpanded((prev) => !prev)}
-              aria-expanded={mobileStatsExpanded}
-            >
-              {mobileStatsExpanded ? (
-                <><ChevronUp size={16} /> {t("admin.statsHideExtra") || "Згорнути додаткові показники"}</>
-              ) : (
-                <><ChevronDown size={16} /> {t("admin.statsShowAll") || "Показати всі 12 показників"}</>
+            <div className="admin-command__cards">
+              {role !== "support" && (
+                <button type="button" onClick={() => navigate(TAB_PATHS.marketing, { state: { overviewPeriod: "today" } })}>
+                  <Users size={19} /><span>{t("admin.command.visitors")}</span>
+                  <strong>{overviewVisitors ?? "—"}</strong><small>{overviewVisitors === null ? t("admin.command.noData") : t("admin.command.visitorsDetail")}</small>
+                </button>
               )}
-            </button>
-            <AdminOverviewCharts stats={stats} bookingSummary={bookingSummary} t={t} />
-            <div className="admin-dashboard__panel">
-              <div className="admin-dashboard__panel-title">
-                <h3>{t("admin.recentBookings")}</h3>
-                <button type="button" onClick={() => navigate("/admin/bookings")}>{t("admin.viewAll")}</button>
-              </div>
-              {loadErrors.bookings
-                ? <p className="admin-dashboard__error" role="alert">{loadErrors.bookings}</p>
-                : <BookingTable bookings={bookings.slice(0, 5)} onOpen={openBooking} t={t} i18nLanguage={i18n.language} />}
+              <button type="button" onClick={openPendingBookings}>
+                <TicketCheck size={19} /><span>{t("admin.command.pending")}</span>
+                <strong>{stats.pending ?? "—"}</strong><small>{stats.pending === null ? t("admin.command.noData") : t("admin.command.openQueue")}</small>
+              </button>
+              <button type="button" onClick={openNotificationsPage}>
+                <Bell size={19} /><span>{t("admin.command.notifications")}</span>
+                <strong>{overviewUnreadCount ?? "—"}</strong><small>{overviewUnreadCount === null ? t("admin.command.noData") : t("admin.command.unread")}</small>
+              </button>
+              {role !== "support" && (
+                <button type="button" onClick={openProviderErrors}>
+                  <Activity size={19} /><span>{t("admin.command.system")}</span>
+                  <strong className={providerLogStats.errorsToday ? "is-warning" : ""}>
+                    {providerLogStats.errorsToday ? t("admin.command.warning") : t("admin.command.unverified")}
+                  </strong>
+                  <small>{providerLogStats.errorsToday !== null
+                    ? t("admin.command.providerErrorsToday", { count: providerLogStats.errorsToday })
+                    : t("admin.command.noData")}</small>
+                </button>
+              )}
+            </div>
+            <div className="admin-command__layout">
+              <section className="admin-command__panel admin-command__attention">
+                <div className="admin-command__heading"><CircleAlert size={19} /><h3>{t("admin.command.attention")}</h3></div>
+                <button type="button" onClick={openPendingBookings}>
+                  <span>{t("admin.command.pending")}</span><strong>{stats.pending ?? "—"}</strong><ChevronRight size={16} />
+                </button>
+                <button type="button" onClick={openCancellationQueue}>
+                  <span>{t("admin.command.cancellations")}</span><strong>{stats.cancellations ?? "—"}</strong><ChevronRight size={16} />
+                </button>
+                {role !== "support" && providerLogStats.errorsToday !== null && providerLogStats.errorsToday > 0 && (
+                  <button type="button" onClick={openProviderErrors}>
+                    <span>{t("admin.command.providerErrors")}</span><strong>{providerLogStats.errorsToday}</strong><ChevronRight size={16} />
+                  </button>
+                )}
+              </section>
+              <section className="admin-command__panel">
+                <div className="admin-command__heading">
+                  <Bell size={19} /><h3>{t("admin.command.recentEvents")}</h3>
+                  <button type="button" onClick={openNotificationsPage}>{t("admin.viewAll")} <ChevronRight size={15} /></button>
+                </div>
+                {loadErrors.notifications ? <p className="admin-dashboard__error" role="alert">{loadErrors.notifications}</p>
+                  : notifications.length === 0 ? <p className="admin-command__empty">{t("admin.noNotifications")}</p>
+                    : notifications.slice(0, 3).map((notification) => (
+                      <button className="admin-command__event" type="button" key={notification.id} onClick={() => void openNotification(notification)}>
+                        <span><strong>{notification.title}</strong><small>{t("admin.command.eventSource")} · {notificationTypeOptions.find((option) => option.value === notification.type)?.label} · {notification.read_at ? t("admin.command.read") : t("admin.command.unread")}</small></span>
+                        <time dateTime={notification.created_at}>{new Date(notification.created_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })}</time>
+                        <ChevronRight size={16} />
+                      </button>
+                    ))}
+              </section>
+              <section className="admin-command__panel">
+                <div className="admin-command__heading"><Activity size={19} /><h3>{t("admin.command.health")}</h3></div>
+                <p className="admin-command__empty">{t("admin.command.healthUnavailable")}</p>
+                <div className="admin-command__health">
+                  {["API", t("admin.command.database"), "AL-TRANS", t("admin.command.auth"), t("admin.command.notifications")].map((service) => (
+                    <span key={service}>{service}<strong>{t("admin.command.unverified")}</strong></span>
+                  ))}
+                </div>
+              </section>
+              {role === "super_admin" && (
+                <section className="admin-command__panel">
+                  <div className="admin-command__heading"><ShieldAlert size={19} /><h3>{t("admin.command.owner")}</h3></div>
+                  <p className="admin-command__empty">{t("admin.command.ownerDetail")}</p>
+                  <button className="admin-command__link" type="button" onClick={() => { setAgentWorkspaceTab("tasks"); setRobotPanelMode("workspace"); setHubOpen(true); }}>
+                    {t("admin.command.assistantTasks")} <ChevronRight size={16} />
+                  </button>
+                </section>
+              )}
+              <section className="admin-command__panel">
+                <div className="admin-command__heading"><RefreshCw size={19} /><h3>{t("admin.command.processes")}</h3></div>
+                <p className="admin-command__empty">{t("admin.command.processesDetail")}</p>
+                {role !== "support" && <p className="admin-command__process">{t("admin.command.sync")}: <strong>{syncing ? t("admin.command.running") : t("admin.command.notRunning")}</strong></p>}
+                <p className="admin-command__process">BUSI: <strong>{agentWorking || agentChatPending ? t("admin.command.running") : t("admin.command.notRunning")}</strong></p>
+                <p className="admin-command__empty">{t("admin.command.otherProcessesUnavailable")}</p>
+              </section>
             </div>
           </>
         )}
@@ -3829,6 +4067,16 @@ export function AdminDashboardPage() {
                 <span className="is-gray"><TicketCheck size={18} /></span>
                 <strong>{bookingSummary?.cancelled_count ?? "—"}</strong>
                 <p>{t("admin.bookingMetrics.cancelled")}</p>
+              </article>
+              <article>
+                <span className="is-amber"><Hourglass size={18} /></span>
+                <strong>{stats.expired ?? "—"}</strong>
+                <p>{t("admin.stats.expired")}</p>
+              </article>
+              <article>
+                <span className="is-purple"><RotateCcw size={18} /></span>
+                <strong>{stats.refunded ?? "—"}</strong>
+                <p>{t("admin.stats.refunded")}</p>
               </article>
               <article>
                 <span className="is-amber"><CircleAlert size={18} /></span>
@@ -3952,6 +4200,7 @@ export function AdminDashboardPage() {
             <header className="admin-dashboard__header">
               <div><p>{t("admin.passengersSubtitle")}</p><h2>{t("admin.tabs.passengers")}</h2></div>
             </header>
+            <p className="admin-command__section-metric">{t("admin.command.profiles")}: <strong>{stats.passengers ?? "—"}</strong></p>
             <div className="admin-dashboard__toolbar">
               <label>
                 <Search size={17} />
@@ -4002,9 +4251,12 @@ export function AdminDashboardPage() {
                 <input value={cancellationSearch} onChange={(event) => setCancellationSearch(event.target.value)} placeholder={t("admin.searchCancellations")} />
               </label>
               <span>{filteredCancellations.length} {t("admin.results")}</span>
+              <button type="button" aria-pressed={cancellationOpenOnly} onClick={() => setCancellationOpenOnly((current) => !current)}>
+                {cancellationOpenOnly ? t("admin.command.openOnly") : t("admin.command.allCancellations")}
+              </button>
             </div>
             <div className="admin-dashboard__panel">
-              {loadErrors.cancellations ? <p className="admin-dashboard__error" role="alert">{loadErrors.cancellations}</p> : filteredCancellations.length === 0 ? (
+              {cancellationsLoading ? <p className="admin-dashboard__empty">{t("admin.loading")}</p> : loadErrors.cancellations ? <p className="admin-dashboard__error" role="alert">{loadErrors.cancellations}</p> : filteredCancellations.length === 0 ? (
                 <p className="admin-dashboard__empty">{t("admin.noCancellations")}</p>
               ) : (
                 <div className="admin-dashboard__table-wrap">
@@ -4067,6 +4319,7 @@ export function AdminDashboardPage() {
             <header className="admin-dashboard__header">
               <div><p>{t("admin.catalogSubtitle")}</p><h2>{t("admin.tabs.catalog")}</h2></div>
             </header>
+            {["super_admin", "admin"].includes(role) && <p className="admin-command__section-metric">{t("admin.command.activeSchedules")}: <strong>{stats.schedules ?? "—"}</strong></p>}
             <div className="admin-dashboard__panel admin-dashboard__catalog">
               <div className="admin-dashboard__catalog-heading">
                 <div className="admin-dashboard__catalog-icon"><RefreshCw size={24} /></div>
@@ -4241,6 +4494,7 @@ export function AdminDashboardPage() {
             <header className="admin-dashboard__header">
               <div><p>{t("admin.routesSubtitle")}</p><h2>{t("admin.tabs.routes")}</h2></div>
             </header>
+            {["super_admin", "admin"].includes(role) && <p className="admin-command__section-metric">{t("admin.command.activeRoutes")}: <strong>{stats.routes ?? "—"}</strong></p>}
             <div className="admin-dashboard__toolbar">
               <label>
                 <Search size={17} />
@@ -4329,6 +4583,7 @@ export function AdminDashboardPage() {
             <header className="admin-dashboard__header">
               <div><p>{t("admin.locationsSubtitle")}</p><h2>{t("admin.tabs.locations")}</h2></div>
             </header>
+            {["super_admin", "admin"].includes(role) && <p className="admin-command__section-metric">{t("admin.command.activeCities")}: <strong>{stats.locations ?? "—"}</strong></p>}
             <div className="admin-dashboard__toolbar">
               <label>
                 <Search size={17} />
@@ -4532,6 +4787,130 @@ export function AdminDashboardPage() {
             </div>
           </>
         )}
+        {tab === "notifications" && (
+          <>
+            <header className="admin-dashboard__header">
+              <div>
+                <p>{t("admin.notificationsSubtitle")}</p>
+                <h2>{t("admin.notifications")}</h2>
+              </div>
+            </header>
+            <div className="admin-dashboard__panel admin-dashboard__notifications-page">
+              <div className="admin-dashboard__notifications-summary">
+                <div>
+                  <Bell size={16} aria-hidden="true" />
+                  <span>{t("admin.unreadNotificationsCount", { count: unreadNotificationCount })}</span>
+                </div>
+                <button
+                  className="admin-dashboard__notifications-mark-all"
+                  type="button"
+                  onClick={() => void markAllNotificationsRead()}
+                  disabled={unreadNotificationCount === 0}
+                >
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  {t("admin.markAllNotificationsRead")}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="admin-dashboard__notification-filters-toggle"
+                aria-label={activeNotificationFilters
+                  ? t("admin.notificationFiltersActive", { count: activeNotificationFilters })
+                  : t("admin.notificationFilters")}
+                aria-expanded={notificationFiltersOpen}
+                aria-controls="admin-notification-filters"
+                onClick={() => setNotificationFiltersOpen((open) => !open)}
+              >
+                <Filter size={17} aria-hidden="true" />
+                <span>{t("admin.notificationFilters")}</span>
+                {activeNotificationFilters > 0 && (
+                  <span className="admin-dashboard__notification-filters-count" aria-hidden="true">{activeNotificationFilters}</span>
+                )}
+                <ChevronDown size={17} className="admin-dashboard__notification-filters-chevron" aria-hidden="true" />
+              </button>
+              <div
+                id="admin-notification-filters"
+                className={`admin-dashboard__notification-filters${notificationFiltersOpen ? " is-open" : ""}`}
+              >
+                <input
+                  type="search"
+                  aria-label={t("admin.searchNotifications")}
+                  placeholder={t("admin.searchNotifications")}
+                  value={notificationSearch}
+                  onChange={(event) => setNotificationSearch(event.target.value)}
+                />
+                <BlogDropdown
+                  label={t("admin.filterNotificationsType")}
+                  value={notificationTypeFilter}
+                  options={notificationTypeOptions}
+                  onChange={(value) => setNotificationTypeFilter(value as typeof notificationTypeFilter)}
+                />
+                <BlogDropdown
+                  label={t("admin.filterNotificationsDate")}
+                  value={notificationDateFilter}
+                  options={notificationDateOptions}
+                  onChange={(value) => setNotificationDateFilter(value as typeof notificationDateFilter)}
+                />
+              </div>
+              {loadErrors.notifications ? (
+                <p className="admin-dashboard__error" role="alert">{loadErrors.notifications}</p>
+              ) : notifications.length === 0 ? (
+                <p className="admin-dashboard__empty">{t("admin.noNotifications")}</p>
+              ) : filteredNotifications.length === 0 ? (
+                <p className="admin-dashboard__empty">{t("admin.noFilteredNotifications")}</p>
+              ) : (
+                <div className="admin-dashboard__notifications-list">
+                  {filteredNotifications.map((notification) => (
+                    <article
+                      key={notification.id}
+                      className={`admin-dashboard__notification-item${notification.read_at ? "" : " is-unread"}`}
+                    >
+                      <button
+                        type="button"
+                        className="admin-dashboard__notification-open"
+                        onClick={() => void openNotification(notification)}
+                        aria-label={notification.title}
+                      >
+                        <span className={`busnet-hub__event-dot is-${notification.type}`} aria-hidden="true" />
+                        <span className="admin-dashboard__notification-copy">
+                          <strong>{notification.title}</strong>
+                          <span>{notification.message}</span>
+                        </span>
+                        <time dateTime={notification.created_at}>
+                          {new Date(notification.created_at).toLocaleString(i18n.language, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </time>
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-dashboard__notification-dismiss"
+                        aria-label={t("admin.dismissNotification")}
+                        title={t("admin.dismissNotification")}
+                        onClick={() => void dismissNotification(notification)}
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {notificationsHasMore && !loadErrors.notifications && (
+                <button
+                  className="admin-dashboard__notifications-load-more"
+                  type="button"
+                  onClick={() => void loadMoreNotifications()}
+                  disabled={notificationsLoadingMore}
+                >
+                  {notificationsLoadingMore
+                    ? t("admin.loadingNotifications")
+                    : t("admin.loadMoreNotifications")}
+                </button>
+              )}
+            </div>
+          </>
+        )}
         {tab === "audit" && (
           <>
             <header className="admin-dashboard__header">
@@ -4682,8 +5061,7 @@ export function AdminDashboardPage() {
               className={[
                 "busnet-ai-robot__button",
                 hubOpen ? "is-active" : "",
-                unreadNotificationCount > 0 ? "has-alert" : "",
-                (stats.providerErrors ?? 0) > 0 ? "has-critical" : "",
+                unreadNotificationCount > 0 || (providerLogStats.errorsToday ?? 0) > 0 ? "has-alert" : "",
               ].filter(Boolean).join(" ")}
               type="button"
               aria-label={hubOpen || busiProfilePeekOpen ? "Закрити BUSI" : "Відкрити BUSI — AI-асистента BUSNET"}
@@ -4802,6 +5180,10 @@ export function AdminDashboardPage() {
                 onOpenQuickActions={() => openBusiPanel("quick-actions")}
                 onOpenWorkspace={openBusiWorkspace}
                 onOpenChat={() => openBusiPanel("chat")}
+                latestNotification={notifications[0] ?? null}
+                unreadNotificationCount={unreadNotificationCount}
+                notificationError={loadErrors.notifications ?? ""}
+                onOpenNotifications={openNotificationsPage}
                 isModal={isMobileViewport}
                 style={
                   isMobileViewport
@@ -4861,6 +5243,10 @@ export function AdminDashboardPage() {
             onOpenQuickActions={() => openBusiPanel("quick-actions")}
             onOpenWorkspace={openBusiWorkspace}
             onOpenChat={() => openBusiPanel("chat")}
+            latestNotification={notifications[0] ?? null}
+            unreadNotificationCount={unreadNotificationCount}
+            notificationError={loadErrors.notifications ?? ""}
+            onOpenNotifications={openNotificationsPage}
             isModal
           />
         )}
@@ -5093,7 +5479,7 @@ export function AdminDashboardPage() {
       <nav className="admin-dashboard__bottom-nav" aria-label="Мобільна навігація">
         <button
           type="button"
-          className={`admin-dashboard__bottom-nav-item${tab === "overview" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          className={`admin-dashboard__bottom-nav-item admin-dashboard__bottom-nav-item--neon${tab === "overview" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
           onClick={() => {
             setMobileMenuOpen(false);
             setHubOpen(false);
@@ -5101,13 +5487,13 @@ export function AdminDashboardPage() {
             navigate(TAB_PATHS.overview);
           }}
         >
-          <LayoutDashboard size={20} />
+          <LayoutDashboard size={27} strokeWidth={2.2} aria-hidden="true" />
           <span>{t("admin.tabs.overview")}</span>
         </button>
 
         <button
           type="button"
-          className={`admin-dashboard__bottom-nav-item${tab === "bookings" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
+          className={`admin-dashboard__bottom-nav-item admin-dashboard__bottom-nav-item--neon${tab === "bookings" && !hubOpen && !busiProfilePeekOpen ? " is-active" : ""}`}
           onClick={() => {
             setMobileMenuOpen(false);
             setHubOpen(false);
@@ -5116,7 +5502,7 @@ export function AdminDashboardPage() {
           }}
         >
           <div className="admin-dashboard__bottom-nav-icon-wrap">
-            <TicketCheck size={20} />
+            <TicketCheck size={27} strokeWidth={2.2} aria-hidden="true" />
             {notifications.filter((item) => item.type === "new_booking" && !item.read_at).length > 0 && (
               <span className="admin-dashboard__bottom-nav-badge" />
             )}
@@ -5247,7 +5633,7 @@ export function AdminDashboardPage() {
 
         <button
           type="button"
-          className={`admin-dashboard__bottom-nav-item${mobileMenuOpen ? " is-active" : ""}`}
+          className={`admin-dashboard__bottom-nav-item admin-dashboard__bottom-nav-item--neon${mobileMenuOpen ? " is-active" : ""}`}
           aria-label={t("admin.navigation")}
           aria-expanded={mobileMenuOpen}
           onClick={() => {
@@ -5256,7 +5642,7 @@ export function AdminDashboardPage() {
             setMobileMenuOpen((open) => !open);
           }}
         >
-          <Menu size={20} aria-hidden="true" />
+          <Menu size={27} strokeWidth={2.2} aria-hidden="true" />
         </button>
       </nav>
     </main>

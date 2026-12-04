@@ -43,6 +43,7 @@ export const router = createBrowserRouter([
   { path: "admin/login", element: <AdminLoginPage /> },
   { path: "admin", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },
   { path: "admin/bookings", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },
+  { path: "admin/notifications", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },
   { path: "admin/passengers", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },
   { path: "admin/cancellations", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },
   { path: "admin/catalog", element: <RequireAdminAuth><AdminDashboardPage /></RequireAdminAuth> },

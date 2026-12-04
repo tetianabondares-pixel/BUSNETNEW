@@ -1,4 +1,4 @@
-const CACHE_NAME = "busnet-shell-v5";
+const CACHE_NAME = "busnet-shell-v6";
 const SHELL_ASSETS = [
   "/",
   "/offline.html",
@@ -14,6 +14,21 @@ const SHELL_ASSETS = [
 ];
 const STATIC_ASSET_PREFIXES = ["/assets/", "/icons/", "/images/"];
 const STATIC_ASSET_PATHS = new Set(["/busnet-loader.css", "/marketing-consent.css", "/marketing-consent.js"]);
+
+function notificationTarget(value) {
+  const fallback = new URL("/admin/notifications", self.location.origin);
+  if (typeof value !== "string") return fallback;
+  try {
+    const target = new URL(value, self.location.origin);
+    if (
+      target.origin !== self.location.origin
+      || !["/admin/notifications", "/admin/marketing"].includes(target.pathname)
+    ) return fallback;
+    return new URL(target.pathname, self.location.origin);
+  } catch {
+    return fallback;
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)));
@@ -43,19 +58,23 @@ self.addEventListener("push", (event) => {
 
   const title = typeof payload.title === "string" ? payload.title.slice(0, 100) : "BUSNET";
   const body = typeof payload.body === "string" ? payload.body.slice(0, 240) : "Нова анонімна сесія на сайті.";
+  const target = notificationTarget(payload.url);
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/icons/busnet-192.png",
     badge: "/icons/busnet-192.png",
-    tag: "busnet-new-visitor",
-    data: { url: "/admin/marketing" },
+    tag: typeof payload.id === "string" ? `busnet-${payload.id.slice(0, 100)}` : "busnet-new-visitor",
+    silent: false,
+    renotify: true,
+    vibrate: [180, 100, 180],
+    data: { url: target.pathname },
   }));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const target = new URL("/admin/marketing", self.location.origin);
+    const target = notificationTarget(event.notification.data?.url);
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const adminWindow = windows.find((client) => {
       try {

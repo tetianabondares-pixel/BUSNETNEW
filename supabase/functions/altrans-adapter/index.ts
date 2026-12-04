@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { notifyAdminBookingFailure } from "../_shared/booking-notifications.ts";
 import { cityLocalizations } from "./city-localizations.ts";
 import {
   buildDirectedRoutePairs,
@@ -868,6 +869,7 @@ Deno.serve(async (request) => {
       .single();
     if (bookingError || !booking) {
       console.error("Booking insert failed", bookingError?.code);
+      await notifyAdminBookingFailure(adminClient);
       return json({ errorCode: "BOOKING_FAILED" }, 500);
     }
 
@@ -890,6 +892,7 @@ Deno.serve(async (request) => {
     if (passengersError) {
       await adminClient.from("bookings").delete().eq("id", booking.id);
       console.error("Booking passengers insert failed", passengersError.code);
+      await notifyAdminBookingFailure(adminClient);
       return json({ errorCode: "BOOKING_FAILED" }, 500);
     }
 

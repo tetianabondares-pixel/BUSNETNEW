@@ -49,6 +49,12 @@
   color: #46556c;
 }
 
+.busnet-consent__activity-notice {
+  padding-left: .7rem;
+  border-left: 3px solid #087dff;
+  font-size: .88rem;
+}
+
 .busnet-consent a {
   color: #075fcb;
   font-weight: 600;

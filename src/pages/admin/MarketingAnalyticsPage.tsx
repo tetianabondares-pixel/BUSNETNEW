@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   Activity,
   BarChart3,
@@ -28,7 +28,44 @@ type SourceRow = {
   bookings: number;
 };
 type EventRow = { event: string; count: number };
-type VisitorNotification = { id: string; title: string; message: string };
+type Geography = { country: string | null; city: string | null };
+type GeographyRow = Geography & { sessions: number };
+type VisitorNotification = { id: string; title: string; message: string; sessionId: string | null };
+type PushDeliveryRow = {
+  notification_id: string;
+  title: string;
+  notification_type: string;
+  status: "queued" | "claimed" | "accepted" | "partial" | "failed" | "blocked" | "not_subscribed" | "suppressed";
+  attempt_count: number;
+  subscription_count: number;
+  provider_accepted_count: number;
+  failed_count: number;
+  error_code: string | null;
+  created_at: string;
+  attempted_at: string | null;
+  completed_at: string | null;
+};
+type VisitorActivityEvent = {
+  eventName: string;
+  pagePath: string | null;
+  fromLocation: string | null;
+  toLocation: string | null;
+  resultCount: number | null;
+  createdAt: string;
+};
+type VisitorActivity = {
+  session: {
+    firstSeenAt: string;
+    lastActivityAt: string;
+    deviceType: string | null;
+    utmSource: string | null;
+    utmMedium: string | null;
+    utmCampaign: string | null;
+    referrerHost: string | null;
+    eventCount: number;
+  };
+  events: VisitorActivityEvent[];
+};
 type MarketingReport = {
   period: { from: string; to: string };
   metrics: {
@@ -101,35 +138,136 @@ function isReport(value: unknown): value is MarketingReport {
   return Boolean(value && typeof value === "object" && "metrics" in value && "funnel" in value);
 }
 
+function isVisitorActivity(value: unknown): value is VisitorActivity {
+  return Boolean(value && typeof value === "object" && "session" in value && "events" in value
+    && Array.isArray((value as { events?: unknown }).events));
+}
+
+function isSourceRows(value: unknown): value is SourceRow[] {
+  return Array.isArray(value) && value.every((row) =>
+    row && typeof row === "object"
+      && typeof row.source === "string"
+      && typeof row.medium === "string"
+      && (row.campaign === null || typeof row.campaign === "string")
+      && typeof row.sessions === "number"
+      && typeof row.bookings === "number");
+}
+
+function isGeographyRows(value: unknown): value is GeographyRow[] {
+  return Array.isArray(value) && value.every((row) =>
+    row && typeof row === "object"
+      && (row.city === null || typeof row.city === "string")
+      && (row.country === null || typeof row.country === "string")
+      && typeof row.sessions === "number");
+}
+
+function isGeography(value: unknown): value is Geography[] {
+  return Array.isArray(value) && value.length <= 1 && value.every((row) =>
+    row && typeof row === "object"
+      && (row.city === null || typeof row.city === "string")
+      && (row.country === null || typeof row.country === "string"));
+}
+
+function isPushDeliveryRows(value: unknown): value is PushDeliveryRow[] {
+  return Array.isArray(value) && value.every((row) =>
+    row && typeof row === "object"
+      && typeof row.notification_id === "string"
+      && typeof row.title === "string"
+      && typeof row.notification_type === "string"
+      && ["queued", "claimed", "accepted", "partial", "failed", "blocked", "not_subscribed", "suppressed"]
+        .includes(row.status)
+      && typeof row.attempt_count === "number"
+      && typeof row.subscription_count === "number"
+      && typeof row.provider_accepted_count === "number"
+      && typeof row.failed_count === "number"
+      && (row.error_code === null || typeof row.error_code === "string")
+      && typeof row.created_at === "string"
+      && (row.attempted_at === null || typeof row.attempted_at === "string")
+      && (row.completed_at === null || typeof row.completed_at === "string"));
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string"
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function decodeVapidPublicKey(value: string) {
   const padded = value + "=".repeat((4 - value.length % 4) % 4);
   const decoded = window.atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
 }
 
+async function loadPushSubscriptionCreatedAt(endpoint: string) {
+  const { data, error } = await supabase.rpc("marketing_push_subscription_status", {
+    p_endpoint: endpoint,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : null;
+  if (!row || row.subscribed !== true) return null;
+  if (typeof row.connected_at !== "string") {
+    throw new Error("Push subscription returned an invalid connection date");
+  }
+  return row.connected_at;
+}
+
 export function MarketingAnalyticsPage() {
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<MarketingTab>("overview");
   const [report, setReport] = useState<MarketingReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"denied" | "failed" | null>(null);
+  const [trafficSourcesError, setTrafficSourcesError] = useState(false);
+  const [geographyRows, setGeographyRows] = useState<GeographyRow[]>([]);
+  const [geographyError, setGeographyError] = useState(false);
+  const [visitorSessionId, setVisitorSessionId] = useState(() => {
+    const state = location.state as { visitorSessionId?: unknown } | null;
+    return isUuid(state?.visitorSessionId) ? state.visitorSessionId : null;
+  });
+  const [visitorActivity, setVisitorActivity] = useState<VisitorActivity | null>(null);
+  const visitorActivityRequest = useRef(0);
+  const [visitorActivityLoading, setVisitorActivityLoading] = useState(false);
+  const [visitorActivityError, setVisitorActivityError] = useState(false);
+  const [visitorGeography, setVisitorGeography] = useState<Geography | null>(null);
+  const [visitorGeographyError, setVisitorGeographyError] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">(
     () => "Notification" in window ? Notification.permission : "unsupported",
   );
   const [visitorAlert, setVisitorAlert] = useState<VisitorNotification | null>(null);
   const [visitorPushSubscription, setVisitorPushSubscription] = useState<PushSubscription | null>(null);
+  const [visitorPushConnectedAt, setVisitorPushConnectedAt] = useState<string | null>(null);
   const [visitorPushStatus, setVisitorPushStatus] = useState("");
   const [visitorPushBusy, setVisitorPushBusy] = useState(false);
-  const period = useMemo(getDefaultPeriod, []);
+  const [testPushBusy, setTestPushBusy] = useState(false);
+  const [pushDeliveryHistory, setPushDeliveryHistory] = useState<PushDeliveryRow[]>([]);
+  const [pushDeliveryHistoryLoading, setPushDeliveryHistoryLoading] = useState(true);
+  const [pushDeliveryHistoryError, setPushDeliveryHistoryError] = useState(false);
+  const showToday = (location.state as { overviewPeriod?: unknown } | null)?.overviewPeriod === "today";
+  const period = useMemo(() => {
+    if (!showToday) return getDefaultPeriod();
+    const to = new Date();
+    const from = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+    return { from: from.toISOString(), to: to.toISOString() };
+  }, [showToday]);
   const config = window.BUSNET_MARKETING_CONFIG || {};
   const webPushPublicKey = config.webPushPublicKey;
 
   const loadReport = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const { data, error } = await supabase.rpc("marketing_dashboard_report", {
-      p_from: period.from,
-      p_to: period.to,
-    });
+    const [{ data, error }, { data: sourceData, error: sourceError }, { data: geographyData, error: geographyLoadError }] = await Promise.all([
+      supabase.rpc("marketing_dashboard_report", {
+        p_from: period.from,
+        p_to: period.to,
+      }),
+      supabase.rpc("marketing_traffic_sources", {
+        p_from: period.from,
+        p_to: period.to,
+      }),
+      supabase.rpc("marketing_geography_report", {
+        p_from: period.from,
+        p_to: period.to,
+      }),
+    ]);
     if (error || !isReport(data)) {
       if (error) console.error("Marketing report could not be loaded", error.code);
       setReport(null);
@@ -137,13 +275,87 @@ export function MarketingAnalyticsPage() {
       setLoading(false);
       return;
     }
-    setReport(data);
+    if (geographyLoadError || !isGeographyRows(geographyData)) {
+      console.error("Marketing geography could not be loaded", geographyLoadError?.code ?? "invalid response");
+      setGeographyRows([]);
+      setGeographyError(true);
+    } else {
+      setGeographyRows(geographyData);
+      setGeographyError(false);
+    }
+    if (sourceError) {
+      console.error("Marketing traffic sources could not be loaded", sourceError.code);
+      setTrafficSourcesError(true);
+      setReport({ ...data, sources: [] });
+    } else if (!isSourceRows(sourceData)) {
+      console.error("Marketing traffic sources returned an invalid response");
+      setTrafficSourcesError(true);
+      setReport({ ...data, sources: [] });
+    } else {
+      setTrafficSourcesError(false);
+      setReport({ ...data, sources: sourceData });
+    }
     setLoading(false);
   }, [period.from, period.to]);
+
+  const loadPushDeliveryHistory = useCallback(async () => {
+    setPushDeliveryHistoryLoading(true);
+    setPushDeliveryHistoryError(false);
+    const { data, error } = await supabase.rpc("marketing_push_delivery_history", {
+      p_limit: 10,
+    });
+    if (error || !isPushDeliveryRows(data)) {
+      if (error) console.error("BUSNET push delivery history could not be loaded", error.code);
+      setPushDeliveryHistory([]);
+      setPushDeliveryHistoryError(true);
+      setPushDeliveryHistoryLoading(false);
+      return;
+    }
+    setPushDeliveryHistory(data);
+    setPushDeliveryHistoryLoading(false);
+  }, []);
+
+  const loadVisitorActivity = useCallback(async (sessionId: string) => {
+    const requestId = ++visitorActivityRequest.current;
+    setVisitorSessionId(sessionId);
+    setVisitorActivityLoading(true);
+    setVisitorActivityError(false);
+    setVisitorGeography(null);
+    setVisitorGeographyError(false);
+    const [{ data, error }, { data: geography, error: geographyLoadError }] = await Promise.all([
+      supabase.rpc("marketing_visitor_activity", { p_session_id: sessionId }),
+      supabase.rpc("marketing_visitor_geography", { p_session_id: sessionId }),
+    ]);
+    if (requestId !== visitorActivityRequest.current) return;
+    if (error || !isVisitorActivity(data)) {
+      if (error) console.error("Marketing visitor activity could not be loaded", error.code);
+      setVisitorActivity(null);
+      setVisitorActivityError(true);
+      setVisitorActivityLoading(false);
+      return;
+    }
+    setVisitorActivity(data);
+    if (geographyLoadError || !isGeography(geography)) {
+      console.error("Visitor geography could not be loaded", geographyLoadError?.code ?? "invalid response");
+      setVisitorGeographyError(true);
+    } else {
+      setVisitorGeography(geography[0] ?? null);
+    }
+    setVisitorActivityLoading(false);
+  }, []);
 
   useEffect(() => {
     void loadReport();
   }, [loadReport]);
+
+  useEffect(() => {
+    void loadPushDeliveryHistory();
+  }, [loadPushDeliveryHistory]);
+
+  useEffect(() => {
+    const state = location.state as { visitorSessionId?: unknown } | null;
+    if (isUuid(state?.visitorSessionId)) void loadVisitorActivity(state.visitorSessionId);
+  }, [location.state, loadVisitorActivity]);
 
   useEffect(() => {
     let active = true;
@@ -155,26 +367,26 @@ export function MarketingAnalyticsPage() {
       .then(async (registration) => {
         if (!active) return;
         if (!registration) {
+          setVisitorPushConnectedAt(null);
           setVisitorPushStatus(webPushPublicKey
             ? "Push стане доступним після публікації сайту."
-            : "Web Push ще не налаштовано для цього сайту.");
+            : "На сайті не налаштовано публічний VAPID-ключ для підключення нового пристрою.");
           return;
         }
         const subscription = await registration.pushManager.getSubscription();
         if (!active) return;
         setVisitorPushSubscription(subscription);
         if (!subscription) {
+          setVisitorPushConnectedAt(null);
           if (Notification.permission === "denied") {
             setVisitorPushStatus("Дозвольте сповіщення BUSNET у налаштуваннях браузера.");
           } else if (!webPushPublicKey) {
-            setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
+            setVisitorPushStatus("На сайті не налаштовано публічний VAPID-ключ для підключення нового пристрою.");
           }
           return;
         }
-        if (!webPushPublicKey) {
-          setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
-          return;
-        }
+        const savedCreatedAt = await loadPushSubscriptionCreatedAt(subscription.endpoint);
+        if (active) setVisitorPushConnectedAt(savedCreatedAt);
         if (Notification.permission !== "granted") {
           setVisitorPushStatus("Дозвіл на push-сповіщення вимкнено в налаштуваннях браузера.");
           return;
@@ -190,7 +402,11 @@ export function MarketingAnalyticsPage() {
           p_auth_key: keys.auth,
         });
         if (error) throw error;
-        if (active) setVisitorPushStatus("Push-сповіщення увімкнено для цього браузера.");
+        const connectedAt = await loadPushSubscriptionCreatedAt(subscription.endpoint);
+        if (active) {
+          setVisitorPushConnectedAt(connectedAt);
+          setVisitorPushStatus("Push-підписку цього браузера перевірено.");
+        }
       })
       .catch((error: unknown) => {
         console.error("Marketing Web Push subscription could not be restored", error);
@@ -208,7 +424,10 @@ export function MarketingAnalyticsPage() {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "admin_notifications" },
         (payload) => {
-          const notification = payload.new as Partial<VisitorNotification> & { type?: string };
+          const notification = payload.new as Partial<VisitorNotification> & {
+            type?: string;
+            metadata?: Record<string, unknown>;
+          };
           if (notification.type !== "new_visitor" || !notification.id || !notification.title || !notification.message) {
             return;
           }
@@ -217,6 +436,9 @@ export function MarketingAnalyticsPage() {
             id: notification.id,
             title: notification.title,
             message: notification.message,
+            sessionId: isUuid(notification.metadata?.marketing_session_id)
+              ? notification.metadata.marketing_session_id
+              : null,
           });
           if (dismissTimer !== null) window.clearTimeout(dismissTimer);
           dismissTimer = window.setTimeout(() => setVisitorAlert(null), 8000);
@@ -251,12 +473,13 @@ export function MarketingAnalyticsPage() {
         if (error) throw error;
         await visitorPushSubscription.unsubscribe();
         setVisitorPushSubscription(null);
+        setVisitorPushConnectedAt(null);
         setVisitorPushStatus("Push-сповіщення вимкнено для цього браузера.");
         return;
       }
 
       if (!webPushPublicKey) {
-        setVisitorPushStatus("Web Push ще не налаштовано для цього сайту.");
+        setVisitorPushStatus("На сайті не налаштовано публічний VAPID-ключ для підключення нового пристрою.");
         return;
       }
 
@@ -294,12 +517,55 @@ export function MarketingAnalyticsPage() {
         throw error;
       }
       setVisitorPushSubscription(subscription);
+      const connectedAt = await loadPushSubscriptionCreatedAt(subscription.endpoint);
+      setVisitorPushConnectedAt(connectedAt);
       setVisitorPushStatus("Push-сповіщення увімкнено для цього браузера.");
     } catch (error) {
       console.error("Marketing Web Push could not be updated", error);
       setVisitorPushStatus("Не вдалося змінити push-сповіщення. Перевірте доступ і повторіть спробу.");
     } finally {
       setVisitorPushBusy(false);
+    }
+  };
+
+  const sendTestPush = async () => {
+    if (testPushBusy || !visitorPushSubscription) return;
+    setTestPushBusy(true);
+    setVisitorPushStatus("");
+    try {
+      const { data, error } = await supabase.functions.invoke("marketing-events", {
+        body: { type: "test_push" },
+      });
+      if (error) {
+        console.error("BUSNET test push request failed", error);
+        setVisitorPushStatus("Не вдалося надіслати тестовий push. Перевірте підключення пристрою й повторіть спробу.");
+        return;
+      }
+      if (!data || typeof data !== "object" || data.ok !== true || !isUuid(data.notificationId)) {
+        console.error("BUSNET test push returned an invalid response");
+        setVisitorPushStatus("Не вдалося підтвердити результат тестового push.");
+        return;
+      }
+      await loadPushDeliveryHistory();
+
+      const accepted = typeof data.providerAcceptedCount === "number" ? data.providerAcceptedCount : 0;
+      const total = typeof data.subscriptionCount === "number" ? data.subscriptionCount : 0;
+      if (data.status === "accepted") {
+        setVisitorPushStatus(`Push-сервіс прийняв тестове сповіщення (${accepted}/${total}). Отримання на телефоні окремо не підтверджується.`);
+      } else if (data.status === "partial") {
+        setVisitorPushStatus(`Push-сервіс прийняв сповіщення для ${accepted} із ${total} підписок; частина спроб завершилася помилкою.`);
+      } else if (data.status === "queued") {
+        setVisitorPushStatus("Запит у черзі; підтвердження від push-сервісу ще очікується.");
+      } else if (data.status === "blocked" && data.errorCode === "vapid_configuration_missing") {
+        setVisitorPushStatus("Тест не відправлено: серверна VAPID-конфігурація неповна.");
+      } else {
+        setVisitorPushStatus("Push-сервіс не прийняв тестове сповіщення. Перевірте журнал доставки.");
+      }
+    } catch (error) {
+      console.error("BUSNET test push request failed", error);
+      setVisitorPushStatus("Не вдалося надіслати тестовий push. Повторіть спробу.");
+    } finally {
+      setTestPushBusy(false);
     }
   };
 
@@ -314,6 +580,11 @@ export function MarketingAnalyticsPage() {
   const bookingConversion = metrics && metrics.visitors > 0
     ? `${((metrics.attributedBookings / metrics.visitors) * 100).toFixed(1)}%`
     : "—";
+  const renderTrafficSourceError = () => trafficSourcesError && (
+    <p className="marketing-dashboard__source-error" role="alert">
+      Не вдалося завантажити джерела переходів. Оновіть сторінку або перевірте застосування міграції.
+    </p>
+  );
 
   const renderOverview = () => (
     <>
@@ -333,6 +604,7 @@ export function MarketingAnalyticsPage() {
           ? "Відвідувачі рахуються лише після згоди на аналітику. Нуль може означати, що за період не було згоджених сесій."
           : "Збір відвідувань поки вимкнений: потрібно налаштувати сторінку політики, версію згоди та підключення Supabase. Нуль не означає, що сайт ніхто не відвідував."}
       </p>
+      {renderTrafficSourceError()}
       <SourceTable rows={report?.sources ?? []} />
       <p className="marketing-dashboard__note">
         Створене бронювання не означає оплату. Оплати не підтверджуються BUSNET, якщо їх приймає перевізник.
@@ -355,8 +627,30 @@ export function MarketingAnalyticsPage() {
               <Metric label="Результати пошуку" value={formatNumber(metrics.resultsViewed)} />
             </div>
             <SourceTable rows={report.sources} />
+            {renderTrafficSourceError()}
+            <section className="marketing-dashboard__section">
+              <h2>Звідки відвідувачі</h2>
+              <p className="marketing-dashboard__note">
+                Приблизні місто та країна за IP після згоди на аналітику. VPN і мобільні мережі можуть впливати на точність. Показано сесії, а не імена людей.
+              </p>
+              {geographyError ? <p role="alert">Не вдалося завантажити географію відвідувачів.</p> : (
+                <div className="marketing-dashboard__table-wrap">
+                  <table className="marketing-dashboard__table">
+                    <thead><tr><th>Місто</th><th>Країна</th><th>Сесії</th></tr></thead>
+                    <tbody>
+                      {geographyRows.map((row) => (
+                        <tr key={`${row.country ?? ""}:${row.city ?? ""}`}>
+                          <td>{row.city ?? "Невідомо"}</td><td>{row.country ?? "Невідомо"}</td><td>{formatNumber(row.sessions)}</td>
+                        </tr>
+                      ))}
+                      {!geographyRows.length && <tr><td colSpan={3}>Немає даних за вибраний період</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
             <p className="marketing-dashboard__note">
-              Країни та типи пристроїв не збираються в цій версії, щоб не збільшувати обсяг персональних даних.
+              IP-адреси й точна геолокація не зберігаються в аналітичних записах.
             </p>
           </>
         );
@@ -377,6 +671,7 @@ export function MarketingAnalyticsPage() {
       case "ads":
         return (
           <>
+            {renderTrafficSourceError()}
             <div className="marketing-dashboard__metrics">
               <Metric label="Витрати на рекламу" value="Немає даних" detail="Рекламний API не підключено" />
               <Metric label="Вартість створеного бронювання" value="Немає даних" detail="Потрібні витрати кампаній" />
@@ -397,7 +692,12 @@ export function MarketingAnalyticsPage() {
           </div>
         );
       case "social":
-        return <SourceTable rows={report.sources.filter((row) => row.medium === "social" || ["facebook", "telegram", "whatsapp"].includes(row.source))} />;
+        return (
+          <>
+            {renderTrafficSourceError()}
+            <SourceTable rows={report.sources.filter((row) => row.medium === "social" || ["facebook", "telegram", "whatsapp"].includes(row.source))} />
+          </>
+        );
       case "integrations":
         return (
           <div className="marketing-dashboard__integrations">
@@ -437,7 +737,7 @@ export function MarketingAnalyticsPage() {
         <div>
           <Link className="marketing-dashboard__back" to="/admin"><ChevronLeft size={16} /> До адмінпанелі</Link>
           <h1>Marketing &amp; Analytics Center</h1>
-          <p>Показники BUSNET · {formatDate(period.from)} — {formatDate(period.to)}</p>
+          <p>Показники BUSNET · {showToday ? `${new Date(period.from).toLocaleDateString("uk-UA")} · місцевий час` : `${formatDate(period.from)} — ${formatDate(period.to)}`}</p>
         </div>
         <div className="marketing-dashboard__header-actions">
           <button
@@ -448,7 +748,7 @@ export function MarketingAnalyticsPage() {
             title={!pushSupported
               ? "Цей браузер не підтримує Web Push"
               : !webPushPublicKey && !visitorPushSubscription
-                ? "Web Push ще не налаштовано для цього сайту"
+                ? "Немає публічного VAPID-ключа для підключення нового пристрою"
                 : notificationPermission === "denied" && !visitorPushSubscription
                   ? "Дозвольте сповіщення BUSNET у налаштуваннях браузера"
                 : undefined}
@@ -461,14 +761,28 @@ export function MarketingAnalyticsPage() {
                 : !pushSupported
                   ? "Push недоступний"
                   : !webPushPublicKey
-                    ? "Push не налаштовано"
+                      ? "Немає ключа підключення"
                     : notificationPermission === "denied"
                 ? "Сповіщення заблоковані"
                 : "Увімкнути push-сповіщення"}
           </button>
+          <button
+            type="button"
+            className="marketing-dashboard__notifications"
+            onClick={() => void sendTestPush()}
+            disabled={!visitorPushSubscription || testPushBusy || visitorPushBusy}
+          >
+            <Bell size={16} />
+            {testPushBusy ? "Надсилання…" : "Надіслати тестове сповіщення"}
+          </button>
           <button type="button" className="marketing-dashboard__refresh" onClick={() => void loadReport()} disabled={loading}>
             <RefreshCw size={16} className={loading ? "is-spinning" : ""} /> Оновити
           </button>
+          {visitorPushConnectedAt && (
+            <p className="marketing-dashboard__push-status">
+                Цей браузер підключено: {new Date(visitorPushConnectedAt).toLocaleString("uk-UA")}
+            </p>
+          )}
           {visitorPushStatus && <p className="marketing-dashboard__push-status" role="status">{visitorPushStatus}</p>}
         </div>
       </header>
@@ -477,7 +791,134 @@ export function MarketingAnalyticsPage() {
         <aside className="marketing-dashboard__visitor-alert" role="status" key={visitorAlert.id}>
           <Bell size={18} aria-hidden="true" />
           <span><strong>{visitorAlert.title}</strong><small>{visitorAlert.message}</small></span>
+          {visitorAlert.sessionId && (
+            <button
+              type="button"
+              onClick={() => {
+                if (visitorAlert.sessionId) void loadVisitorActivity(visitorAlert.sessionId);
+              }}
+            >
+              Переглянути активність
+            </button>
+          )}
         </aside>
+      )}
+
+      <section className="marketing-dashboard__delivery-log" aria-labelledby="push-delivery-title">
+        <div className="marketing-dashboard__delivery-log-header">
+          <div>
+            <h2 id="push-delivery-title">Журнал доставки push</h2>
+            <p>«Прийнято» означає, що push-сервіс прийняв запит; отримання пристроєм окремо не підтверджується.</p>
+          </div>
+          <button
+            type="button"
+            className="marketing-dashboard__refresh"
+            onClick={() => void loadPushDeliveryHistory()}
+            disabled={pushDeliveryHistoryLoading}
+          >
+            <RefreshCw size={16} className={pushDeliveryHistoryLoading ? "is-spinning" : ""} />
+            Оновити журнал
+          </button>
+        </div>
+        {pushDeliveryHistoryError ? (
+          <p className="marketing-dashboard__delivery-log-error" role="alert">
+            Не вдалося завантажити журнал доставки. Перевірте оновлення бази даних і доступ адміністратора.
+          </p>
+        ) : pushDeliveryHistoryLoading ? (
+          <p role="status">Завантаження журналу…</p>
+        ) : pushDeliveryHistory.length === 0 ? (
+          <p>Записів про push-відправлення ще немає.</p>
+        ) : (
+          <ol className="marketing-dashboard__delivery-list">
+            {pushDeliveryHistory.map((item) => (
+              <li key={item.notification_id}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <time dateTime={item.created_at}>
+                    {new Date(item.created_at).toLocaleString("uk-UA")}
+                  </time>
+                </div>
+                <span className={`marketing-dashboard__delivery-status is-${item.status}`}>
+                  {{
+                    queued: "У черзі",
+                    claimed: "Спроба відправлення",
+                    accepted: "Push-сервіс прийняв",
+                    partial: "Частково прийнято",
+                    failed: "Помилка відправлення",
+                    blocked: "Заблоковано конфігурацією",
+                    not_subscribed: "Пристрій не підключений",
+                    suppressed: "Відправлення пропущено",
+                  }[item.status]}
+                </span>
+                {item.attempt_count > 0 && (
+                  <small>
+                    Спроб: {item.attempt_count} · прийнято сервісом: {item.provider_accepted_count}/{item.subscription_count}
+                    {item.failed_count > 0 ? ` · помилок: ${item.failed_count}` : ""}
+                  </small>
+                )}
+                {item.error_code && <code>{item.error_code}</code>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {visitorSessionId && (
+        <section className="marketing-dashboard__visitor-detail" aria-labelledby="visitor-detail-title">
+          <div className="marketing-dashboard__visitor-detail-header">
+            <div>
+              <h2 id="visitor-detail-title">Активність відвідувача</h2>
+              <p>Псевдонімізована сесія з аналітичною згодою</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                visitorActivityRequest.current++;
+                setVisitorSessionId(null);
+                setVisitorActivity(null);
+                setVisitorActivityError(false);
+              }}
+            >
+              Закрити
+            </button>
+          </div>
+          {visitorActivityLoading && <p role="status">Завантаження активності…</p>}
+          {visitorActivityError && (
+            <p className="marketing-dashboard__visitor-detail-error" role="alert">
+              Активність недоступна: сесія могла завершитися, згоду відкликали або доступ відсутній.
+            </p>
+          )}
+          {visitorActivity && (
+            <>
+              <dl className="marketing-dashboard__visitor-facts">
+                <div><dt>Перший візит</dt><dd>{new Date(visitorActivity.session.firstSeenAt).toLocaleString("uk-UA")}</dd></div>
+                <div><dt>Остання активність</dt><dd>{new Date(visitorActivity.session.lastActivityAt).toLocaleString("uk-UA")}</dd></div>
+                <div><dt>Пристрій</dt><dd>{visitorActivity.session.deviceType ?? "Невідомо"}</dd></div>
+                <div><dt>Приблизне місце</dt><dd>{visitorGeographyError ? "Не вдалося завантажити" : [visitorGeography?.city, visitorGeography?.country].filter(Boolean).join(", ") || "Невідомо"}</dd></div>
+                <div><dt>Джерело</dt><dd>{visitorActivity.session.utmSource ?? visitorActivity.session.referrerHost ?? "Прямий перехід / невідомо"}</dd></div>
+                <div><dt>Канал</dt><dd>{visitorActivity.session.utmMedium ?? "—"}</dd></div>
+                <div><dt>Кампанія</dt><dd>{visitorActivity.session.utmCampaign ?? "—"}</dd></div>
+                <div><dt>Подій</dt><dd>{formatNumber(visitorActivity.session.eventCount)}</dd></div>
+              </dl>
+              <ol className="marketing-dashboard__visitor-events">
+                {visitorActivity.events.map((event, index) => (
+                  <li key={`${event.createdAt}:${event.eventName}:${index}`}>
+                    <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("uk-UA")}</time>
+                    <strong>{event.eventName}</strong>
+                    <span>
+                      {[event.pagePath, event.fromLocation, event.toLocation]
+                        .filter(Boolean)
+                        .join(" · ") || (event.resultCount !== null ? `Результатів: ${event.resultCount}` : "—")}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <p className="marketing-dashboard__note">
+                IP-адреса, повний URL переходу та особистість відвідувача не зберігаються в аналітичних записах.
+              </p>
+            </>
+          )}
+        </section>
       )}
 
       <nav className="marketing-dashboard__tabs" aria-label="Розділи маркетингової аналітики">

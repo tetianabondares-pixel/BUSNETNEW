@@ -36,6 +36,7 @@ function createBrowser() {
     body,
     head,
     documentElement: { lang: "uk" },
+    referrer: "",
     createElement: (tagName) => new Element(tagName),
     createTextNode: (text) => ({ textContent: text }),
     getElementById: (id) => id === "root" ? root : null,
@@ -56,7 +57,7 @@ function createBrowser() {
       supabaseUrl: "https://example.supabase.co",
       publishableKey: "sb_publishable_public_test_key",
     },
-    location: { pathname: "/", search: "", origin: "https://www.busnetua.it" },
+    location: { pathname: "/", search: "", origin: "https://www.busnetua.it", hostname: "www.busnetua.it" },
     localStorage: {
       getItem: (key) => localStorage.get(key) ?? null,
       setItem: (key, value) => localStorage.set(key, value),
@@ -72,13 +73,14 @@ function createBrowser() {
   const context = {
     window,
     document,
+    navigator: { userAgent: "" },
     URL,
     URLSearchParams,
     console,
     crypto: { randomUUID: () => `123e4567-e89b-12d3-a456-4266141740${String(nextId++).padStart(2, "0")}` },
     fetch: (url, options) => {
       requests.push({ url, options });
-      return Promise.resolve({ ok: true });
+      return Promise.resolve({ ok: true, status: url === "/api/visitor-geography" ? 204 : 200 });
     },
   };
   return { context, body, head, requests, localStorage };
@@ -108,6 +110,80 @@ test("marketing tags and event requests remain dormant before consent", () => {
   assert.ok(consentPanel(browser));
   assert.equal(browser.head.children.length, 0);
   assert.equal(browser.requests.length, 0);
+});
+
+test("geography requires fresh consent and is not requested after refusal", async () => {
+  const refused = createBrowser();
+  refused.context.window.BUSNET_MARKETING_CONFIG.geoEnabled = "true";
+  runConsentScript(refused);
+  assert.equal(refused.requests.length, 0);
+  findElement(consentPanel(refused), (child) => child.textContent === "Відхилити необов’язкові").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(refused.requests.some(({ url }) => url === "/api/visitor-geography"), false);
+
+  const accepted = createBrowser();
+  accepted.context.window.BUSNET_MARKETING_CONFIG.geoEnabled = "true";
+  accepted.context.window.BUSNET_MARKETING_CONFIG.activityVersion = "activity-v1";
+  accepted.localStorage.set("busnet_marketing_consent", JSON.stringify({
+    version: "policy-v1.activity-v1", analytics: true, advertising: false, updatedAt: new Date().toISOString(),
+  }));
+  runConsentScript(accepted);
+  assert.equal(accepted.requests.length, 0);
+  const panel = consentPanel(accepted);
+  assert.equal(panel.hidden, false);
+  findElement(panel, (child) => child.textContent === "Прийняти всі").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const geo = accepted.requests.find(({ url }) => url === "/api/visitor-geography");
+  assert.ok(geo);
+  assert.equal(JSON.parse(geo.options.body).consentVersion, "policy-v1.activity-v1.geo-v1");
+});
+
+test("withdrawal before the consent request completes prevents geography collection", async () => {
+  const browser = createBrowser();
+  browser.context.window.BUSNET_MARKETING_CONFIG.geoEnabled = "true";
+  let finishConsent;
+  const originalFetch = browser.context.fetch;
+  browser.context.fetch = (url, options) => {
+    if (JSON.parse(options.body).type === "consent"
+        && JSON.parse(options.body).analyticsConsent) {
+      browser.requests.push({ url, options });
+      return new Promise((resolve) => { finishConsent = resolve; });
+    }
+    return originalFetch(url, options);
+  };
+  runConsentScript(browser);
+  findElement(consentPanel(browser), (child) => child.textContent === "Прийняти всі").click();
+  browser.context.window.busnetMarketing.openSettings();
+  findElement(consentPanel(browser), (child) => child.className === "busnet-consent__close").click();
+  assert.equal(browser.requests.filter(({ options }) => JSON.parse(options.body).type === "consent").length, 1);
+  finishConsent({ ok: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(browser.requests.some(({ url }) => url === "/api/visitor-geography"), false);
+  const consentRequests = browser.requests.filter(({ options }) => JSON.parse(options.body).type === "consent");
+  assert.equal(consentRequests.length, 2);
+  assert.equal(JSON.parse(consentRequests[1].options.body).analyticsConsent, false);
+  assert.equal(browser.requests.some(({ options }) => JSON.parse(options.body).type === "event"), false);
+});
+
+test("first page view waits for the geography consent to be saved", async () => {
+  const browser = createBrowser();
+  browser.context.window.BUSNET_MARKETING_CONFIG.geoEnabled = "true";
+  let finishConsent;
+  const originalFetch = browser.context.fetch;
+  browser.context.fetch = (url, options) => {
+    if (JSON.parse(options.body).type === "consent") {
+      browser.requests.push({ url, options });
+      return new Promise((resolve) => { finishConsent = resolve; });
+    }
+    return originalFetch(url, options);
+  };
+  runConsentScript(browser);
+  findElement(consentPanel(browser), (child) => child.textContent === "Прийняти всі").click();
+  assert.equal(browser.requests.some(({ options }) => JSON.parse(options.body).type === "event"), false);
+  finishConsent({ ok: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(browser.requests.filter(({ options }) => JSON.parse(options.body).eventName === "page_view").length, 1);
+  assert.equal(browser.requests.some(({ url }) => url === "/api/visitor-geography"), true);
 });
 
 test("accepting consent enables only configured tags and sends minimal events", () => {
@@ -146,6 +222,11 @@ test("accepting consent enables only configured tags and sends minimal events", 
     "toLocationId",
     "type",
   ].sort());
+  const consentRequest = browser.requests
+    .map(({ options }) => JSON.parse(options.body))
+    .find((payload) => payload.type === "consent");
+  assert.equal(consentRequest.attribution.referrerHost, null);
+  assert.equal(consentRequest.attribution.deviceType, null);
 
   const requestsBeforeBookingEvent = browser.requests.length;
   const pixelCalls = [];
@@ -160,6 +241,41 @@ test("accepting consent enables only configured tags and sends minimal events", 
   assert.equal(browser.context.window.dataLayer.some((event) => event.event === "booking_created"), true);
   assert.equal(pixelCalls.some((args) =>
     args[0] === "track" && args[1] === "Lead" && args[3]?.eventID === eventId), true);
+});
+
+test("activity metadata is sent only with the separately versioned analytics consent", () => {
+  const browser = createBrowser();
+  browser.context.window.BUSNET_MARKETING_CONFIG.activityVersion = "activity-v1";
+  browser.context.document.referrer = "https://l.facebook.com/path?private=value";
+  browser.context.navigator.userAgent = "Mozilla/5.0 (Linux; Android 14; Mobile)";
+  runConsentScript(browser);
+
+  const panel = consentPanel(browser);
+  findElement(panel, (child) => child.textContent === "Прийняти всі").click();
+
+  const consentRequest = browser.requests
+    .map(({ options }) => JSON.parse(options.body))
+    .find((payload) => payload.type === "consent");
+  assert.equal(consentRequest.consentVersion, "policy-v1.activity-v1");
+  assert.equal(consentRequest.attribution.referrerHost, "l.facebook.com");
+  assert.equal(consentRequest.attribution.deviceType, "mobile");
+  assert.equal(JSON.stringify(consentRequest).includes("private=value"), false);
+});
+
+test("a new activity consent version invalidates the previously saved choice", () => {
+  const browser = createBrowser();
+  browser.context.window.BUSNET_MARKETING_CONFIG.activityVersion = "activity-v1";
+  browser.localStorage.set("busnet_marketing_consent", JSON.stringify({
+    version: "policy-v1",
+    analytics: true,
+    advertising: false,
+    updatedAt: new Date().toISOString(),
+  }));
+  runConsentScript(browser);
+
+  assert.ok(consentPanel(browser));
+  assert.equal(browser.head.children.length, 0);
+  assert.equal(browser.requests.length, 0);
 });
 
 test("rejecting optional tracking keeps external tags unloaded", () => {
