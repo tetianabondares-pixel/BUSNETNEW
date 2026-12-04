@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 
 interface Props {
   className?: string;
+  showImage?: boolean;
 }
 
-export function BusnetLogo({ className = "" }: Props) {
+export function BusnetLogo({ className = "", showImage = true }: Props) {
   const { resolved, tokens } = useTheme();
   const { t } = useTranslation();
   const isDark = resolved === "dark";
@@ -23,7 +24,7 @@ export function BusnetLogo({ className = "" }: Props) {
         userSelect: "none",
       }}
     >
-      <div
+      {showImage && <div
         style={{
           width: "48px",
           height: "48px",
@@ -45,7 +46,7 @@ export function BusnetLogo({ className = "" }: Props) {
           height={48}
           style={{ display: "block", width: "100%", height: "100%", objectFit: "contain" }}
         />
-      </div>
+      </div>}
 
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: "0.3rem", lineHeight: 1.1 }}>

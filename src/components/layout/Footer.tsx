@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   ChevronDown,
   Camera,
@@ -44,6 +44,7 @@ const FOOTER_GROUPS = [
 
 export function Footer() {
   const { t, i18n } = useTranslation();
+  const { pathname } = useLocation();
   const { resolved } = useTheme();
   const content = usePublicContent("footer");
   const blogLocale = i18n.language?.toLowerCase().startsWith("en")
@@ -83,7 +84,7 @@ export function Footer() {
               }}
               to="/"
             >
-              <BusnetLogo />
+              <BusnetLogo showImage={!["/", "/en", "/it"].includes(pathname)} />
             </Link>
             <p className="site-footer__tagline">{t("footer.tagline")}</p>
             <div className="site-footer__socials" aria-label={t("footer.socialLabel")}>

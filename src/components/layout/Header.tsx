@@ -140,7 +140,7 @@ export function Header() {
         }}
         style={{ textDecoration: "none", color: "inherit" }}
       >
-        <BusnetLogo />
+        <BusnetLogo showImage={!isLandingPage} />
       </Link>
 
       {/* Center Navigation */}

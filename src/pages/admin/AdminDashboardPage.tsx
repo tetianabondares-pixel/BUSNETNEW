@@ -2846,6 +2846,33 @@ export function AdminDashboardPage() {
     navigate("/admin/login", { replace: true });
   };
 
+  const enableAdminNotifications = async () => {
+    if (!("Notification" in window)) {
+      setActionMessage(t("admin.notificationsUnsupported"));
+      return;
+    }
+
+    try {
+      const permission = Notification.permission === "default"
+        ? await Notification.requestPermission()
+        : Notification.permission;
+      if (permission === "granted") {
+        if (role === "super_admin" || role === "admin" || role === "marketing_analyst") {
+          navigate("/admin/marketing");
+        } else {
+          setActionMessage(t("admin.notificationsPermissionGranted"));
+        }
+      } else if (permission === "denied") {
+        setActionMessage(t("admin.notificationsBlocked"));
+      } else {
+        setActionMessage(t("admin.notificationsPermissionNeeded"));
+      }
+    } catch (error) {
+      console.error("Browser notification permission request failed", error);
+      setActionMessage(t("admin.notificationsPermissionFailed"));
+    }
+  };
+
   useEffect(() => {
     if (loading || !authorized) return;
     try {
@@ -3318,11 +3345,7 @@ export function AdminDashboardPage() {
             aria-label={t("admin.enableNotifications")}
             data-tooltip={t("admin.enableNotifications")}
             title={t("admin.enableNotifications")}
-            onClick={() => {
-              if ("Notification" in window) {
-                void Notification.requestPermission();
-              }
-            }}
+            onClick={() => void enableAdminNotifications()}
           >
             <Bell size={17} /><span>{t("admin.enableNotifications")}</span>
           </button>
