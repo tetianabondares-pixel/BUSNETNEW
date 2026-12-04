@@ -717,25 +717,30 @@
   },
   "howItWorks": {
     "title": "Come funziona",
+    "titleAccent": "tre semplici passaggi",
     "subtitle": "Dalla scelta della tratta al biglietto sul telefono in tre semplici passaggi.",
+    "findTickets": "Trova un biglietto",
     "visual": {
       "routeFrom": "Kiev",
       "routeTo": "Varsavia",
       "date": "24 marzo",
-      "payment": "Pagamento all'imbarco"
+      "bestPrice": "Miglior prezzo",
+      "ticketLabel": "BIGLIETTO ELETTRONICO",
+      "ticketNumber": "Biglietto n. BN-2481",
+      "seat": "Posto 14A"
     },
     "steps": [
       {
         "title": "Trova la tua tratta",
-        "description": "Oltre 120 destinazioni dirette. Scegli città e data in pochi secondi."
+        "description": "Scegli città e data per trovare la corsa giusta in pochi secondi."
       },
       {
         "title": "Confronta le condizioni",
-        "description": "Orari precisi, vettori e comfort a bordo, senza sorprese."
+        "description": "Confronta orari di partenza, vettori e servizi per scegliere la corsa."
       },
       {
         "title": "Prenotazione istantanea",
-        "description": "Biglietto sul telefono in 60 secondi. Pagamento all'autista."
+        "description": "Prenota in 60 secondi e ricevi subito il biglietto sul telefono."
       }
     ]
   },

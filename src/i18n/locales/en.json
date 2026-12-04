@@ -720,25 +720,30 @@
   },
   "howItWorks": {
     "title": "How it works",
-    "subtitle": "From choosing a route to having your ticket on your phone in three simple steps.",
+    "titleAccent": "three simple steps",
+    "subtitle": "From choosing your route to a ticket on your phone in three simple steps.",
+    "findTickets": "Find a ticket",
     "visual": {
       "routeFrom": "Kyiv",
       "routeTo": "Warsaw",
       "date": "24 March",
-      "payment": "Pay when boarding"
+      "bestPrice": "Best price",
+      "ticketLabel": "E-TICKET",
+      "ticketNumber": "Ticket no. BN-2481",
+      "seat": "Seat 14A"
     },
     "steps": [
       {
         "title": "Find your route",
-        "description": "120+ direct destinations. Choose cities and a date in seconds."
+        "description": "Choose your cities and date to find a suitable trip in seconds."
       },
       {
         "title": "Compare conditions",
-        "description": "Exact schedules, carriers and onboard comforts with no hidden surprises."
+        "description": "Compare departure times, carriers and amenities to choose your trip."
       },
       {
         "title": "Instant booking",
-        "description": "Ticket on your phone in 60 seconds. Pay the driver when boarding."
+        "description": "Book in 60 seconds and get your ticket straight to your phone."
       }
     ]
   },
