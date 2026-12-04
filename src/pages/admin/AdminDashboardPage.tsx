@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useDeleteExperience } from "@/components/GlobalDeleteExperience";
+import NeonCreateButton, { type NeonCreateAction } from "@/components/NeonCreateButton";
 import {
   Activity,
   AlertOctagon,
@@ -836,7 +837,6 @@ export function AdminDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [expandedNavGroups, setExpandedNavGroups] = useState<AdminNavGroupId[]>(readExpandedAdminNavGroups);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [blogButtonSpinning, setBlogButtonSpinning] = useState(false);
   const [mobileStatsExpanded, setMobileStatsExpanded] = useState(false);
 
   // Mobile Touch Gestures
@@ -1107,15 +1107,6 @@ export function AdminDashboardPage() {
     motionPreference.addEventListener("change", updateMotionPreference);
     return () => motionPreference.removeEventListener("change", updateMotionPreference);
   }, []);
-
-  useEffect(() => {
-    if (!blogButtonSpinning) return;
-    const timer = window.setTimeout(() => {
-      setBlogButtonSpinning(false);
-      navigate(TAB_PATHS.blog);
-    }, prefersReducedMotion ? 0 : 550);
-    return () => window.clearTimeout(timer);
-  }, [blogButtonSpinning, navigate, prefersReducedMotion]);
 
   useEffect(() => {
     const preferences = robotPreferencesOnLoadRef.current;
@@ -2811,6 +2802,18 @@ export function AdminDashboardPage() {
   });
 
   const blogLocale = i18n.language?.startsWith("en") ? "en" : i18n.language?.startsWith("it") ? "it" : "uk";
+  const cosmicCreateLabels = blogLabels[blogLocale].createMenu;
+  const handleCosmicCreateAction = (action: NeonCreateAction) => {
+    setMobileMenuOpen(false);
+    setHubOpen(false);
+    setBusiProfilePeekOpen(false);
+    const destination = action === "new-article"
+      ? `${TAB_PATHS.blog}?create=1`
+      : action === "drafts"
+        ? `${TAB_PATHS.blog}?status=draft`
+        : `${TAB_PATHS.blog}?status=all`;
+    navigate(destination);
+  };
   const allNavItems: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard; roles: AdminRole[] }> = [
     { id: "overview", label: t("admin.tabs.overview"), icon: LayoutDashboard, roles: ["super_admin", "admin", "support"] },
     { id: "bookings", label: t("admin.tabs.bookings"), icon: TicketCheck, roles: ["super_admin", "admin", "support"] },
@@ -5121,30 +5124,11 @@ export function AdminDashboardPage() {
           <span>{t("admin.tabs.bookings")}</span>
         </button>
 
-        <button
-          type="button"
-          className="admin-dashboard__bottom-nav-plus"
-          aria-label={blogLabels[blogLocale].sectionTitle}
-          aria-current={tab === "blog" ? "page" : undefined}
+        <NeonCreateButton
+          labels={cosmicCreateLabels}
           disabled={!role || !ROLE_TABS[role].includes("blog")}
-          onClick={() => {
-            if (blogButtonSpinning) return;
-            setMobileMenuOpen(false);
-            setHubOpen(false);
-            setBusiProfilePeekOpen(false);
-            if (prefersReducedMotion) {
-              navigate(TAB_PATHS.blog);
-            } else {
-              setBlogButtonSpinning(true);
-            }
-          }}
-        >
-          <img
-            className={blogButtonSpinning ? "is-spinning" : undefined}
-            src="/images/neon-cyber-plus.png"
-            alt=""
-          />
-        </button>
+          onAction={handleCosmicCreateAction}
+        />
 
         <button
           type="button"

@@ -4,6 +4,12 @@ import type { BlogAdminPanelLabels } from "./BlogAdminPanel";
 export const blogLabels: Record<BlogLocale, BlogAdminPanelLabels> = {
   uk: {
     sectionTitle: "ТВОРЧИЙ ПРОСТІР", sectionSubtitle: "Місце, де створюються історії, ідеї та статті",
+    createMenu: {
+      menuHeading: "СТВОРЕННЯ КОНТЕНТУ", buttonLabel: "Створити контент",
+      newArticle: "Нова стаття", newArticleDescription: "Створити публікацію",
+      drafts: "Чернетки", draftsDescription: "Продовжити роботу",
+      editor: "Редактор блогу", editorDescription: "Відкрити творчий простір",
+    },
     notConnected: "Керування блогом поки недоступне: сховище та права доступу не підключені.",
     back: "До списку", addTranslation: "Додати переклад", removeTranslation: "Видалити переклад",
     confirmRemoveTranslation: "Видалити цей переклад? Якщо він опублікований, спочатку зніміть його з публікації.",
@@ -106,6 +112,12 @@ export const blogLabels: Record<BlogLocale, BlogAdminPanelLabels> = {
   },
   en: {
     sectionTitle: "CREATIVE SPACE", sectionSubtitle: "Ideas that inspire new journeys.",
+    createMenu: {
+      menuHeading: "CREATE CONTENT", buttonLabel: "Create content",
+      newArticle: "New article", newArticleDescription: "Create a publication",
+      drafts: "Drafts", draftsDescription: "Continue working",
+      editor: "Blog editor", editorDescription: "Open the creative space",
+    },
     notConnected: "Blog management is unavailable until storage and access controls are connected.",
     back: "Back to articles", addTranslation: "Add translation", removeTranslation: "Delete translation",
     confirmRemoveTranslation: "Delete this translation? Unpublish it first if it is currently published.",
@@ -205,6 +217,12 @@ export const blogLabels: Record<BlogLocale, BlogAdminPanelLabels> = {
   },
   it: {
     sectionTitle: "SPAZIO CREATIVO", sectionSubtitle: "Idee che ispirano nuovi viaggi.",
+    createMenu: {
+      menuHeading: "CREA CONTENUTI", buttonLabel: "Crea contenuti",
+      newArticle: "Nuovo articolo", newArticleDescription: "Crea una pubblicazione",
+      drafts: "Bozze", draftsDescription: "Continua il lavoro",
+      editor: "Editor del blog", editorDescription: "Apri lo spazio creativo",
+    },
     notConnected: "La gestione del blog non è disponibile finché non vengono collegati l'archivio e i controlli di accesso.",
     back: "Torna agli articoli", addTranslation: "Aggiungi traduzione", removeTranslation: "Elimina traduzione",
     confirmRemoveTranslation: "Eliminare questa traduzione? Se è pubblicata, ritirala prima.",

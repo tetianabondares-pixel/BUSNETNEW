@@ -6260,44 +6260,6 @@ html[data-theme="dark"] .admin-dashboard__robot-greeting textarea {
     box-shadow: 0 0 6px #f43f5e;
   }
 
-  .admin-dashboard__bottom-nav-plus {
-    display: grid;
-    width: 48px;
-    height: 48px;
-    justify-self: center;
-    place-items: center;
-    padding: 3px;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-
-  .admin-dashboard__bottom-nav-plus img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .admin-dashboard__bottom-nav-plus img.is-spinning {
-    animation: admin-bottom-plus-spin 550ms ease-in-out;
-  }
-
-  .admin-dashboard__bottom-nav-plus:focus-visible {
-    outline: 2px solid #38bdf8;
-    outline-offset: 2px;
-    border-radius: 12px;
-  }
-
-  .admin-dashboard__bottom-nav-plus:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  @keyframes admin-bottom-plus-spin {
-    to { transform: rotate(360deg); }
-  }
-
   .admin-dashboard__bottom-nav-busi-circle {
     width: 30px;
     height: 30px;
@@ -7081,10 +7043,6 @@ html[data-theme="dark"] .admin-dashboard__provider-log-history > li {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-dashboard__bottom-nav-plus img.is-spinning {
-    animation-duration: .01ms;
-  }
-
   .busnet-ai-robot.is-docking,
   .busnet-ai-robot.is-undocking {
     transition-duration: .01ms !important;

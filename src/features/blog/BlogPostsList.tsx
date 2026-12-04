@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useDeleteExperience } from "@/components/GlobalDeleteExperience";
 import { BlogDropdown } from "./BlogDropdown";
@@ -109,8 +110,9 @@ function summarizeTerms(terms: string[]) {
 
 export function BlogPostsList({ repository, labels, mediaPreviews, canDeletePermanently, onEdit }: Props) {
   const { requestDelete } = useDeleteExperience();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<BlogPostFilter>({
-    search: "", locale: "all", status: "all", sort: "updated",
+    search: "", locale: "all", status: searchParams.get("status") === "draft" ? "draft" : "all", sort: "updated",
   });
   const [search, setSearch] = useState("");
   const [posts, setPosts] = useState<BlogPostSummary[]>([]);
@@ -121,13 +123,31 @@ export function BlogPostsList({ repository, labels, mediaPreviews, canDeletePerm
   const [error, setError] = useState("");
   const [coverPreviews, setCoverPreviews] = useState<Record<string, string>>({});
   const [failedCoverPreviews, setFailedCoverPreviews] = useState<Record<string, boolean>>({});
-  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(searchParams.get("create") === "1");
   const [quickDialogMode, setQuickDialogMode] = useState<"compose" | "prompt">("compose");
   const [revision, setRevision] = useState(0);
   const activeRequest = useRef(0);
   const busyRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const coverPreviewRequests = useRef(new Set<string>());
+
+  useEffect(() => {
+    const createRequested = searchParams.get("create") === "1";
+    const requestedStatus = searchParams.get("status");
+    if (createRequested) {
+      setQuickDialogMode("compose");
+      setQuickCreateOpen(true);
+    }
+    if (requestedStatus === "draft" || requestedStatus === "all") {
+      setFilter((previous) => previous.status === requestedStatus ? previous : { ...previous, status: requestedStatus });
+    }
+    if (createRequested || requestedStatus === "draft" || requestedStatus === "all") {
+      const nextSearchParams = new URLSearchParams(searchParams);
+      nextSearchParams.delete("create");
+      nextSearchParams.delete("status");
+      setSearchParams(nextSearchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const timer = setTimeout(() => setFilter((previous) =>

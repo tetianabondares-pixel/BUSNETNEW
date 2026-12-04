@@ -1,4 +1,5 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type {
   BlogAdminRepository,
   BlogHistoryCursor,
@@ -16,6 +17,16 @@ import "./blog-editor.css";
 export type BlogAdminPanelLabels = {
   sectionTitle: string;
   sectionSubtitle: string;
+  createMenu: {
+    menuHeading: string;
+    buttonLabel: string;
+    newArticle: string;
+    newArticleDescription: string;
+    drafts: string;
+    draftsDescription: string;
+    editor: string;
+    editorDescription: string;
+  };
   notConnected: string;
   list: BlogPostsListLabels;
   editor: BlogDraftEditorLabels;
@@ -80,6 +91,7 @@ export const BlogAdminPanel = forwardRef<BlogAdminPanelHandle, BlogAdminPanelPro
   { repository, labels, mediaPreviews, canDeletePermanently },
   ref,
 ) {
+  const [searchParams] = useSearchParams();
   const [post, setPost] = useState<BlogPost | null>(null);
   const [locale, setLocale] = useState<BlogLocale>("uk");
   const [busy, setBusy] = useState(false);
@@ -92,6 +104,12 @@ export const BlogAdminPanel = forwardRef<BlogAdminPanelHandle, BlogAdminPanelPro
   const [copyLocale, setCopyLocale] = useState<BlogLocale | "">("");
   const busyRef = useRef(false);
   const editor = useRef<BlogDraftEditorHandle>(null);
+
+  useEffect(() => {
+    if (post && (searchParams.get("create") === "1" || searchParams.get("status") === "draft")) {
+      setPost(null);
+    }
+  }, [post, searchParams]);
 
   const run = async (operation: () => Promise<void>) => {
     if (busyRef.current) return;
